@@ -10,6 +10,7 @@ No network: GitHub and job hosts are served by httpx.MockTransport.
 import asyncio
 import datetime
 import time
+import types
 
 import pytest
 
@@ -404,6 +405,10 @@ class TestCronPollBudget:
         from backend.routers import github_sources as router
 
         monkeypatch.setattr(router, "CRON_POLL_BUDGET_SECONDS", 0.0)
+        # The router's clock stands still, as a coarse clock does over a fast
+        # poll (on Windows, Python 3.12's monotonic ticks every 15.6 ms): a
+        # zero budget is spent whether or not the clock has moved.
+        monkeypatch.setattr(router, "time", types.SimpleNamespace(monotonic=lambda: 1000.0))
         for i in range(3):
             _source(db_session, url=f"https://github.com/lists/l{i}")
 

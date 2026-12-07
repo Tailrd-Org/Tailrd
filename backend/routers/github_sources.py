@@ -590,7 +590,9 @@ async def cron_poll(
         total_enriched = 0
         for source in sources:
             # Sources left over stay the most overdue: first in line next run.
-            if polled and elapsed() > CRON_POLL_BUDGET_SECONDS:
+            # Inclusive, as the sweep's wall clock is: a zero budget is spent
+            # even when a coarse clock has not ticked since the start.
+            if polled and elapsed() >= CRON_POLL_BUDGET_SECONDS:
                 break
             repo_name = source.repo_name
             source_started = time.monotonic()
