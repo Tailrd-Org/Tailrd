@@ -241,28 +241,57 @@ fault: every cause is in what the backend stores.
   again (2 s pause, doubling); LinkedIn is skipped for the run only after 5
   refusals in a row. `after_linkedin_block` still keeps anything decided
   after that from being final.
+- The cron queues only the first 40 due employers of a pass for LinkedIn
+  (`logo_cache.HARVEST_LINKEDIN_QUEUE`). Every harvest waits its turn in
+  LinkedIn's one lane, and with half the calls refused the lane carried 21
+  to 28 employers in 150 s: a pass that queued all 150 of its employers
+  looked at no more than that, where the old cron (LinkedIn gone at its
+  first 429) looked at all of them. The pass's other places are first looks
+  (`logo_cache._plan_pass`): employers further down that this revision
+  never tried, harvested without LinkedIn and beside the queue. What a
+  first look finds on an ATS board is final; a homepage, Wikidata or s2
+  pick is provisional until LinkedIn has had its say. A look that finds
+  nothing costs the employer nothing (`look@r2` in `company_logos.source`:
+  no attempt, no backoff, the same place in the order, only no second
+  first look). LinkedIn's pauses get no limit of their own:
+  one was tried (half the budget) and ended LinkedIn in a pass where it was
+  still answering every other call, the reported employer among those it
+  no longer asked about.
 - `logo_harvester.time_limit`: a harvest's 30 s cap and `run_harvest`'s 45 s
   backstop stop while it waits its turn for LinkedIn; the run's budget stays
   a wall clock, and a harvest it cuts is a budget skip (taken first by the
   next run), never a miss.
 - `logo_harvest` in the cron-backfill response reports `linkedin_calls`,
-  `linkedin_blocks` and `linkedin_gave_up`, so the Actions log shows how
-  LinkedIn answers Vercel.
+  `linkedin_blocks`, `linkedin_paused_s` and `linkedin_gave_up`, so the
+  Actions log shows how LinkedIn answers Vercel, `first_looks` with
+  `first_looks_skipped` (those the budget cut), and `left_for_later` (due
+  employers the pass had no place for: the backlog).
 - `logo_resolver.REDIRECTOR_DOMAINS`: a `go.vansh.nyc` link is never a
   domain hint, and the harvester reads where it points (one request, the
   redirect is not followed) before the LinkedIn, ATS-board and domain steps.
-  `repair_list_link_domains` (cron-backfill, DB-only, 500 rows per run)
-  re-resolves rows that already stored `vansh.nyc`.
+  A link gets 5 s to answer, and once the redirector does not, its other
+  links are left alone: the wait is on the company's own 30 s.
+  `repair_list_link_domains` (cron-backfill, DB-only, 500 rows per run,
+  newest first) re-resolves rows that already stored `vansh.nyc`; until it
+  reaches a row, the list's domain is no harvest hint either.
 - `logo_cache.HARVEST_REVISION = 2`, stamped on every miss
   (`company_logos.source = 'miss@r2'`): a miss the old harvester recorded is
   due at once and starts its backoff over, so parked employers do not sit
-  out waits of up to 90 days that only counted LinkedIn's refusals.
+  out waits of up to 90 days that only counted LinkedIn's refusals. That
+  backlog is planned after the employers due anyway (never tried, or a miss
+  whose own backoff is up), so it takes what they leave of LinkedIn's lane
+  and holds no new employer up. Past the queue a parked employer gets a
+  first look like one never tried: the old harvester could not read the
+  posting behind a short link, so the other sources may have its logo now.
+  The look leaves it parked where it was, behind the employers due anyway.
 - `cross_source_dedup._fold_url_case` (cause 4): posting keys keep the letter
   case of a short link's code and fold everything else as before. The
   postings turned away so far are stored the next time each list is parsed
   (its first new commit after the deploy).
 
 ### Measured (the same 55 employers, fixed code, scratch database)
+
+Every employer queued for LinkedIn (before first looks existed):
 
 | | Before | Run 1 | Run 2 |
 |---|---|---|---|
@@ -277,6 +306,24 @@ Suger)" came from its LinkedIn job page in run 1. LinkedIn's lane is the
 bottleneck: about 28 employers per run, so a backlog drains busiest first
 over several runs.
 
+With first looks, later the same day, the queue set to 30 so that 25 of
+the 55 were first looks (LinkedIn refused more by then, after the day's
+earlier runs from the same address):
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| Employers with a stored logo | 10 | 17 |
+| LinkedIn calls / refused / paused / given up | 45 / 24 / 116 s / no | 15 / 6 / 34 s / no |
+| Queued employers harvested / cut by the budget | 21 / 9 | 9 / 0 |
+| First looks / logos they stored | 25 / 5 | 0 / 0 |
+
+The 5 first-look logos: a Workday, an Ashby and a Greenhouse board (final)
+and two s2 picks (provisional). The other 20 first looks found nothing.
+"Fours (formerly Suger)" was 24th in the queue: cut by the budget in run 1,
+stored from its LinkedIn job page in run 2. When this was measured a look
+that found nothing waited a day; as merged it stays due, so run 2 would
+have had those 20 in its queue as well.
+
 Cause 4, the same replay of the internship list with the fixed keys: 884 of
 884 stored.
 
@@ -290,9 +337,26 @@ Workday wordmarks wider than 4:1, s2 icons under 64 px, and boards with no
 logo step (iCIMS, UltiPro, Paylocity, SuccessFactors). They retry every 14
 days per attempt.
 
-Not measured: how LinkedIn answers Vercel's addresses. If `linkedin_gave_up`
-is true on most runs, the LinkedIn steps have to run somewhere else (the
-scraper job already reaches LinkedIn from the Actions runner).
+Not measured: how LinkedIn answers Vercel's addresses, and how many
+employers production holds parked. Both show in the `logo_harvest` line of
+the Actions log:
+
+- `linkedin_blocks` near half of `linkedin_calls`, `linkedin_gave_up` false:
+  what this PC saw. 21 to 28 employers a run get LinkedIn's answer (130 to
+  170 a day); the rest of the queue is a budget skip (`skipped_budget` less
+  `first_looks_skipped`) and goes first on the next run.
+- `linkedin_gave_up` true on most runs (5 refusals in a row): LinkedIn
+  refuses Vercel far more than it refused this PC, and the LinkedIn steps
+  have to run somewhere else (the scraper job already reaches LinkedIn from
+  the Actions runner).
+- `left_for_later` is the backlog: due employers the run had no place for,
+  past the 40 it queued and the `first_looks` it gave. While it stays above
+  zero, an employer whose logo only LinkedIn has waits for its place in the
+  queue, busiest first.
+- The queue's skips (`skipped_budget` less `first_looks_skipped`) near zero
+  while `left_for_later` is not: LinkedIn answers Vercel faster than the
+  queue of 40 assumes, and `HARVEST_LINKEDIN_QUEUE` can grow. Near 40 on
+  every run: the lane is slower still; the queue is not the limit.
 
 ### Found on the way, not fixed
 
