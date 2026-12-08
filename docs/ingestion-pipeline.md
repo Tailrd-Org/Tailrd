@@ -1210,14 +1210,31 @@ image changes the URL, so the cache can never serve a stale logo.
   for the rest of the run. What finishes after that is not final: a
   lower-tier pick is stored provisionally and re-checked, a miss is retried
   after a day (doubling). The time a harvest waits its turn for LinkedIn is
-  not on its 30 s cap. `logo_harvest` in the cron-backfill response reports
-  `linkedin_calls`, `linkedin_blocks` and `linkedin_gave_up`.
+  not on its 30 s cap.
+- **LinkedIn's queue and first looks:** the lane carries a few dozen
+  employers a pass (21 to 28 in 150 s with half the calls refused), so the
+  cron queues only the first 40 due employers for it
+  (`HARVEST_LINKEDIN_QUEUE`); one the pass does not reach is a budget skip
+  and goes first next time. The pass's other places (150 in all) are first
+  looks (`logo_cache._plan_pass`): employers further down that this harvest
+  revision never tried, harvested without LinkedIn and beside the queue. An
+  ATS-board logo found that way is final; a homepage, Wikidata or s2 pick
+  is provisional. A look that finds nothing is no attempt and sets no
+  backoff (`look@r2` in `company_logos.source`): the employer stays due in
+  its place for a whole harvest and only gets no second first look.
+  `logo_harvest` in the cron-backfill response reports `linkedin_calls`,
+  `linkedin_blocks`, `linkedin_paused_s`, `linkedin_gave_up`,
+  `skipped_budget`, `first_looks`, `first_looks_skipped` (the rest of
+  `skipped_budget` is the queue's) and `left_for_later` (due employers the
+  pass had no place for).
 - **Job-list short links:** vanshb03's lists link every posting through
   `go.vansh.nyc/<code>` (a 302 to the posting). The link is never a domain
   hint (`logo_resolver.REDIRECTOR_DOMAINS`), and the harvester reads where it
-  points, so the board's logo or the employer's own site is still found.
-  Rows that stored `vansh.nyc` as their domain are re-resolved by
-  cron-backfill (`repair_list_link_domains`, 500 rows per run).
+  points, so the board's logo or the employer's own site is still found (5 s
+  per link; once the redirector does not answer, its other links are left
+  alone). Rows that stored `vansh.nyc` as their domain are re-resolved by
+  cron-backfill (`repair_list_link_domains`, 500 rows per run, newest
+  first).
 - **Propagation:** a stored logo is written to every row of that company,
   visible or hidden, so one LinkedIn row's logo covers the 1,000 Workday rows
   of the same employer.
@@ -1226,11 +1243,13 @@ image changes the URL, so the cache can never serve a stale logo.
   it (`logo_cache.HARVEST_REVISION`, `miss@r2` in `company_logos.source`); a
   miss an earlier revision recorded is due at once with a fresh backoff, so
   bumping the revision sends a fixed harvester back to every parked employer
-  once.
+  once. That backlog is harvested after the employers due anyway (never
+  tried, or a miss whose own backoff is up), busiest first.
 - **Where it runs:** cron-backfill Phase 3 first re-points rows of already
   stored companies (no network), then harvests companies with visible rows
-  and no stored logo, busiest first: 6 at once, 45 s per company, at most
-  150 companies and 150 s per run.
+  and no stored logo, busiest first: at most 150 companies and 150 s per
+  run, 45 s per company, 6 at once in LinkedIn's queue and 6 at once among
+  the first looks.
 - **Frontend chain:** stored logo; else Google s2 (`sz=256`) only for a real
   domain (never a name guess); else a letter avatar from the cleaned name.
   Anything under 40 px or wider than 2.2:1 counts as a miss. unavatar is gone

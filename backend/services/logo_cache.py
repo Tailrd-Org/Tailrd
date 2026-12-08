@@ -74,6 +74,11 @@ RECHECK_STEP = datetime.timedelta(days=1)
 # 429, so most misses only counted LinkedIn's refusals, doubling up to 90 days.
 HARVEST_REVISION = 2
 MISS_SOURCE = f"miss@r{HARVEST_REVISION}"
+# A first look (_plan_pass) that stored nothing: the other sources were
+# asked, LinkedIn was not. It only keeps the employer from a second first
+# look. To everything else the record is as it was before the look: due,
+# and no attempt counted (record_first_look).
+LOOK_SOURCE = f"look@r{HARVEST_REVISION}"
 
 # cron-backfill Phase 3 budget. The "hourly" workflow really fires ~6x/day at
 # irregular gaps, so each run has to make real progress on its own; busiest
@@ -81,6 +86,16 @@ MISS_SOURCE = f"miss@r{HARVEST_REVISION}"
 HARVEST_BUDGET_S = 150.0
 HARVEST_CONCURRENCY = 6
 HARVEST_MAX_COMPANIES = 150
+# Employers of a pass that queue for LinkedIn, which answers one call at a
+# time and pauses after a refusal (logo_harvester._linkedin_get). Measured
+# 2026-12-08 with about half the calls refused: 21 to 28 employers got its
+# answer in 150s (its pacing alone would allow about 80). A queued employer
+# the pass does not reach is looked at by no source until a later pass (a
+# budget skip), so the queue stays near what the lane carries; the pass's
+# other places are first looks, which need no turn (_plan_pass). The
+# queue's skips (skipped_budget less first_looks_skipped) near zero while
+# left_for_later is not: the queue can grow.
+HARVEST_LINKEDIN_QUEUE = 40
 # Backstop only: the harvester's own cap (logo_harvester.HARVEST_TIME_CAP,
 # 30s) ends a slow company first, and that reads as a timeout too. Both
 # stop while a harvest waits its turn for LinkedIn (logo_harvester.time_limit).
@@ -314,17 +329,18 @@ def repair_list_link_domains(
     from the list's domain goes the same way; a real logo stays.
 
     Until then every such row draws a letter (the list's own favicon is
-    32px) and sends the harvester to the list's site. DB-only and bounded:
-    one column-only SELECT of at most `limit` rows, visible or not (lowest
-    id first; a repaired row no longer matches), then one UPDATE per
-    distinct result. Commits. Returns the rows repaired."""
+    32px). DB-only and bounded: one column-only SELECT of at most `limit`
+    rows, visible or not (newest first: the likeliest to be on screen),
+    then one UPDATE per distinct result. A repaired row no longer matches:
+    the list's domain is never written back, whatever the store holds.
+    Commits. Returns the rows repaired."""
     rows = (
         db.query(
             ScrapedJob.id, ScrapedJob.company, ScrapedJob.company_url, ScrapedJob.url,
             ScrapedJob.company_logo,
         )
         .filter(ScrapedJob.company_domain.in_(sorted(REDIRECTOR_DOMAINS)))
-        .order_by(ScrapedJob.id.asc())
+        .order_by(ScrapedJob.id.desc())
         .limit(limit)
         .all()
     )
@@ -336,6 +352,8 @@ def repair_list_link_domains(
         logo, domain = brand(
             branding, company, *resolve_logo(company, company_url, apply_url=url)
         )
+        if domain in REDIRECTOR_DOMAINS:
+            domain = ""
         values = {"company_domain": domain}  # '' rather than NULL, as in _forget_domains
         if logo_quality(current_logo) == 0:  # none, or a favicon built from the domain
             values["company_logo"] = logo
@@ -610,6 +628,50 @@ def record_miss(
         "next_retry_at": now + delay,
         "updated_at": now,
     })
+    if not bogus:
+        return
+    _forget_domains(db, company, names, bogus)
+    db.commit()
+
+
+def record_first_look(
+    db: Session,
+    company: str,
+    *,
+    rejected_domains: Iterable[str] = (),
+    names: list[str] | None = None,
+) -> None:
+    """Remember that a first look (a harvest without LinkedIn, _plan_pass)
+    stored nothing, so the employer gets no second one. It is no attempt
+    and sets no backoff: a new record is due at once, and one an earlier
+    HARVEST_REVISION parked keeps its count and its date. Either way the
+    employer is as due as it was and keeps its place for a whole harvest,
+    whose backoff counts from one (record_miss). Guessed domains proven
+    bogus are cleared as for a miss. A miss this revision recorded and a
+    stored logo are left alone. Commits."""
+    key = company_key(company)
+    if not key:
+        return
+    row = (
+        db.query(CompanyLogo.status, CompanyLogo.source, CompanyLogo.rejected_domains)
+        .filter(CompanyLogo.company_key == key)
+        .first()
+    )
+    if row is not None and (row.status == STATUS_OK or row.source == MISS_SOURCE):
+        return
+    now = _now()
+    bogus = sorted({d.strip().lower() for d in rejected_domains if d})
+    known = set(row.rejected_domains or ()) if row is not None else set()
+    fields = {
+        "display_name": clean_company_name(company),
+        "status": STATUS_MISS,
+        "source": LOOK_SOURCE,
+        "rejected_domains": sorted(known | set(bogus)),
+        "updated_at": now,
+    }
+    if row is None:
+        fields.update({"attempts": 0, "checked_at": now, "next_retry_at": None})
+    _upsert(db, key, fields)
     if not bogus:
         return
     _forget_domains(db, company, names, bogus)
@@ -936,6 +998,7 @@ class _Plan:
     hints: object
     suspect_domains: list[str] = field(default_factory=list)
     rows: int = 0  # visible rows, for ordering and reports
+    first_look: bool = False  # harvested without LinkedIn this pass (_plan_pass)
     aliases: list[str] = field(default_factory=list)  # longer names that seeded it
 
 
@@ -1054,8 +1117,9 @@ def _pick_companies(
 ) -> tuple[list[tuple[str, str, int]], dict[str, _Record]]:
     """[(key, display name, visible rows)] of employers with visible rows and
     no stored logo whose retry is due (any miss with retry_misses, and any
-    an earlier HARVEST_REVISION recorded), most visible rows first, then
-    provisional logos due for a re-check; `force` keys are due whatever is
+    an earlier HARVEST_REVISION recorded), most visible rows first; the
+    misses only that revision makes due come after the others, then
+    provisional logos due for a re-check. `force` keys are due whatever is
     stored. Optionally only the `only` keys. Plus their records."""
     force = force or set()
     counts: Counter = Counter()
@@ -1103,15 +1167,29 @@ def _pick_companies(
             retry_misses
             or record.next_retry_at is None
             or record.next_retry_at <= now
-            or record.source != MISS_SOURCE  # parked by an earlier HARVEST_REVISION
+            # parked by an earlier HARVEST_REVISION, or only looked at (LOOK_SOURCE)
+            or record.source != MISS_SOURCE
         )
 
     def recheck_only(key: str) -> bool:
         return key in records and records[key].provisional and key not in force
 
+    def pulled_forward(key: str) -> bool:
+        """A miss whose own backoff is not up: due only because an earlier
+        HARVEST_REVISION recorded it (a first look since leaves it one)."""
+        record = records.get(key)
+        return (
+            record is not None and key not in force and not retry_misses
+            and record.status != STATUS_OK
+            and record.next_retry_at is not None and record.next_retry_at > now
+        )
+
     due = [key for key in counts if is_due(key)]
-    # Employers showing no stored logo first; a provisional one already shows one.
-    due.sort(key=lambda k: (recheck_only(k), -counts[k], k))
+    # Employers showing no stored logo first (a provisional one already shows
+    # one). Of those, the ones due anyway go before the backlog a new
+    # HARVEST_REVISION makes due at once: LinkedIn's lane carries a few dozen
+    # employers a run, and the backlog takes what the others leave of it.
+    due.sort(key=lambda k: (recheck_only(k), pulled_forward(k), -counts[k], k))
     picked = [
         (key, clean_company_name(spellings[key].most_common(1)[0][0]), counts[key])
         for key in (due if limit is None else due[:limit])
@@ -1211,7 +1289,10 @@ def _build_plans(
 
         def add(domain):
             domain = (domain or "").strip().lower()
-            if domain and domain not in rejected and domain not in domains:
+            # Never a job list's own domain: rows repair_list_link_domains has
+            # not reached yet still carry it.
+            if (domain and domain not in REDIRECTOR_DOMAINS and domain not in rejected
+                    and domain not in domains):
                 domains.append(domain)
 
         add(registry.get(key))
@@ -1295,8 +1376,10 @@ def plan_harvest(
     reharvest: Iterable[str] = (),
 ) -> list[_Plan]:
     """The work list, busiest employer first, each with the hints the
-    harvester gets. Read-only (column-only queries); shared by cron-backfill
-    Phase 3 and the one-time backfill script so both harvest identically.
+    harvester gets. Read-only (column-only queries). The one-time backfill
+    script's; cron-backfill Phase 3 takes its share of the same list
+    (_plan_pass: the same order, the same hints), and harvests the part
+    LinkedIn's lane has no place for without LinkedIn.
     `only` takes company names; has_store=False plans against a database
     whose company_logos table does not exist yet (a dry run). `reharvest`
     names are planned as if demote_logo had run: due whatever is stored,
@@ -1313,6 +1396,49 @@ def plan_harvest(
     return _build_plans(
         db, picked, records, names_by_key, hints_type, has_store=has_store, force=force
     )
+
+
+def _untried(record: _Record | None) -> bool:
+    """This HARVEST_REVISION never harvested the employer nor looked at it:
+    nothing is recorded, or a miss an earlier revision recorded."""
+    return record is None or (
+        record.status != STATUS_OK and record.source not in (MISS_SOURCE, LOOK_SOURCE)
+    )
+
+
+def _plan_pass(
+    db: Session, names_by_key: dict[str, list[str]], hints_type, limit: int | None,
+    linkedin_queue: int,
+) -> tuple[list[_Plan], int]:
+    """A cron pass's share of the work list (_pick_companies' order,
+    _build_plans' hints), and how many due employers it leaves for a later
+    pass.
+
+    Every harvest queues for LinkedIn's one lane, so a pass that queued all
+    of its employers would look at no more of them than the lane carries.
+    The first `linkedin_queue` due employers get a whole harvest. The other
+    places, up to `limit` in all, are first looks (plan.first_look):
+    employers further down that this HARVEST_REVISION never tried, harvested
+    without LinkedIn, so the sources that need no turn in its lane do not
+    wait for one. What a first look finds is final only where a LinkedIn
+    block would leave it so (after_linkedin_block: a logo the rows already
+    carry, the employer's ATS board); one that finds nothing costs the
+    employer nothing (record_first_look), and it keeps its place in the
+    order for a whole harvest. Everyone else is left for a later pass,
+    untouched. `limit` None sets no limit on the pass's places."""
+    due, records = _pick_companies(db, names_by_key, None)
+    if limit is None:
+        limit = len(due)
+    queued = due[: max(min(linkedin_queue, limit), 0)]
+    looks = [
+        company for company in due[len(queued):] if _untried(records.get(company[0]))
+    ][: max(limit - len(queued), 0)]
+    picked = queued + looks
+    plans = _build_plans(db, picked, records, names_by_key, hints_type) if picked else []
+    first_looks = {key for key, _display, _rows in looks}
+    for plan in plans:
+        plan.first_look = plan.key in first_looks
+    return plans, len(due) - len(picked)
 
 
 async def run_harvest(
@@ -1400,16 +1526,24 @@ def new_harvest_stats() -> dict:
         "stored": 0,
         "provisional": 0,  # of stored: lower-tier picks LinkedIn had no say in
         "missed": 0,
-        "linkedin_deferred": 0,  # of missed: retried soon, LinkedIn had no say
+        "linkedin_deferred": 0,  # of missed: LinkedIn had no say (retried soon, or a first look)
         "timeouts": 0,
         "errors": 0,
         "skipped_budget": 0,
+        # Of considered: planned as first looks (harvested without LinkedIn,
+        # whose queue had no place for them), and how many of those the
+        # budget cut: the rest of skipped_budget is the queue's. Then the
+        # due employers this pass did not consider at all.
+        "first_looks": 0,
+        "first_looks_skipped": 0,
+        "left_for_later": 0,
         "rows_updated": 0,
         "domains_rejected": 0,
         # How LinkedIn, the best source, answered this run: calls made, how
         # many it refused (429/999), and whether it was given up on.
         "linkedin_calls": 0,
         "linkedin_blocks": 0,
+        "linkedin_paused_s": 0,  # its rate-limit pauses, one the budget cut short counted whole
         "linkedin_gave_up": False,
     }
 
@@ -1467,7 +1601,10 @@ def apply_outcomes(
     is recorded as a miss only with record_timeouts (the cron; the backfill
     retries it on the next run instead). Only a complete harvest LinkedIn
     answered (a plain 'miss') makes a provisional logo final: a timeout is
-    no proof that nothing better exists. Budget skips are never recorded."""
+    no proof that nothing better exists. Budget skips are never recorded.
+    A first look (plan.first_look) that stores nothing is recorded as a
+    look, a miss and a timeout alike: no attempt, no backoff
+    (record_first_look)."""
     for outcome in outcomes:
         plan = outcome.plan
         if outcome.status == "skipped":
@@ -1492,6 +1629,13 @@ def apply_outcomes(
                     stats["provisional"] += provisional
                     stats["rows_updated"] += replaced
                     continue
+            if plan.first_look:
+                record_first_look(
+                    db, plan.display, rejected_domains=outcome.bogus, names=plan.names)
+                stats["missed"] += 1
+                stats["linkedin_deferred"] += 1
+                stats["domains_rejected"] += len(outcome.bogus)
+                continue
             skipped = outcome.status == "retry" or outcome.linkedin_missing
             record_miss(db, plan.display, rejected_domains=outcome.bogus, names=plan.names,
                         linkedin_skipped=skipped,
@@ -1538,7 +1682,13 @@ async def harvest_missing_logos(
     finished after that, and whatever LinkedIn never answered without a
     refusal, is written through after_linkedin_block, so no lower-tier pick
     is final before LinkedIn had its say. The stats say how LinkedIn
-    answered (linkedin_calls, linkedin_blocks, linkedin_gave_up)."""
+    answered (linkedin_calls, linkedin_blocks, linkedin_paused_s,
+    linkedin_gave_up).
+
+    Only the first HARVEST_LINKEDIN_QUEUE employers queue for LinkedIn. The
+    pass's other places are first looks at employers never tried, without
+    LinkedIn and beside the queue (_plan_pass; first_looks in the stats);
+    left_for_later counts the due employers the pass had no place for."""
     stats = new_harvest_stats()
     try:
         from backend.services.logo_harvester import (
@@ -1553,8 +1703,11 @@ async def harvest_missing_logos(
     names_by_key = company_names_by_key(db)
     stats["repropagated_rows"] = repropagate_known_logos(db, names_by_key)
 
-    plans = plan_harvest(db, names_by_key, LogoHints, limit=max_companies)
+    plans, left = _plan_pass(db, names_by_key, LogoHints, max_companies, HARVEST_LINKEDIN_QUEUE)
+    looks = [plan for plan in plans if plan.first_look]
     stats["companies_considered"] = len(plans)
+    stats["first_looks"] = len(looks)
+    stats["left_for_later"] = left
     # The reads are done: end the transaction before up to HARVEST_BUDGET_S
     # of network work, or the pooled connection sits idle in transaction
     # (holding locks that queue DDL behind it). apply_outcomes checks out a
@@ -1571,13 +1724,27 @@ async def harvest_missing_logos(
 
     if deadline is not None:
         budget_s = min(budget_s, deadline - asyncio.get_running_loop().time())
-    outcomes = await run_harvest(
-        client, plans, harvest_company_logo, budget_s=budget_s, concurrency=concurrency,
-        on_done=mark,
+
+    async def first_look(client, hints):
+        return await harvest_company_logo(client, hints, linkedin=False)
+
+    # Side by side, each with its own `concurrency`: the queue's harvests
+    # spend their time waiting for LinkedIn's lane, the first looks never do.
+    queued, looked = await asyncio.gather(
+        run_harvest(
+            client, [plan for plan in plans if not plan.first_look], harvest_company_logo,
+            budget_s=budget_s, concurrency=concurrency, on_done=mark,
+        ),
+        run_harvest(
+            client, looks, first_look, budget_s=budget_s, concurrency=concurrency, on_done=mark,
+        ),
     )
+    outcomes = queued + looked
+    stats["first_looks_skipped"] = sum(outcome.status == "skipped" for outcome in looked)
     linkedin = linkedin_stats(client)
     stats["linkedin_calls"] = linkedin["calls"]
     stats["linkedin_blocks"] = linkedin["blocks"]
+    stats["linkedin_paused_s"] = round(linkedin["paused"])
     stats["linkedin_gave_up"] = linkedin["blocked"]
     blocked_at = linkedin["blocked_at"] if linkedin["blocked"] else None
     outcomes = after_linkedin_block(outcomes, finished, blocked_at)

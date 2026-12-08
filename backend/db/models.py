@@ -1044,7 +1044,8 @@ class CompanyLogo(Base):
     data = deferred(Column(LargeBinary, nullable=True))
     # 'ok': the harvester step that found the logo ('linkedin_job',
     # 'ats_greenhouse', 'homepage', ...). 'miss': the harvest revision that
-    # recorded it ('miss@r2', logo_cache.HARVEST_REVISION).
+    # recorded it ('miss@r2', logo_cache.HARVEST_REVISION), or 'look@r2'
+    # when only a first look without LinkedIn has been taken.
     source = Column(String, default="")
     source_url = Column(String, default="")
     width = Column(Integer, nullable=True)  # original decoded size
