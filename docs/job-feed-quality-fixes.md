@@ -3,7 +3,9 @@
 Investigation + fix plan for two user-reported problems in the job catalogue:
 companies showing a letter avatar instead of their logo, and Apply leading to
 a 404 / "job no longer available". First pass 2026-07-16 (this section);
-second pass 2026-09-27 (at the end), when both problems were back.
+second pass 2026-09-27, when both problems were back; third pass 2026-12-08
+(at the end): letter avatars again, and postings a list's short links kept
+out of the feed.
 
 ## Problem 1: logos render as a letter on a colored square (esp. LinkedIn)
 
@@ -190,3 +192,112 @@ What stays unverifiable after the cleanup: LinkedIn rows the guest page
 rate-limits (429) or shows without a verdict, all Indeed rows (Cloudflare
 walls every probe; the 21-day expiry covers them), a few Eightfold, iCIMS
 and vanity career sites. Those rely on the age-out rules.
+
+## 2026-12-08: third pass (letter avatars, and a list's short links)
+
+Reported: "QA Engineering Intern" at "Fours (formerly Suger)", one LinkedIn
+posting two weeks old, still drew a letter. A 1,200-row sample of the live
+feed (public API, read-only) had 53 employers with no usable logo; with the
+reported one and its former name, 55 (64 rows). The frontend was not at
+fault: every cause is in what the backend stores.
+
+### Root causes
+
+1. **The cron gave up on LinkedIn at its first 429.** LinkedIn's guest job
+   search refuses about every other call from one IP at the cron's own 1.2 s
+   pacing, and answers the same call seconds later (the guest job page
+   answered every time). With `LINKEDIN_BLOCK_COOLDOWN = None` the first
+   refusal ended LinkedIn for the whole run. Phase 3 replayed on the 55
+   employers: 1 LinkedIn call, 1 refusal, 54 employers deferred, 1 logo
+   stored (provisionally). A deferred miss doubles its wait (1, 2, 4 ... 90
+   days) and the busiest employers go first, so an employer with one posting
+   was practically never asked about on LinkedIn.
+2. **Waiting for LinkedIn counted against a company's own time.** Every
+   harvest shares one paced LinkedIn lane. With the pause switched on and
+   nothing else changed, 94 of the run's 150 s were pauses, 6 harvests hit
+   their 30 s cap while queued, and each was recorded as a 14-day miss.
+3. **vansh's lists moved to short links.** Every row of
+   `vanshb03/Summer2027-Internships` and `New-Grad-2027` now links through
+   `go.vansh.nyc/<code>` (2,187 and 832 links, each a 302 to the posting). Ingest
+   read the employer's domain off the apply link and stored `vansh.nyc` on
+   124 of the 1,200 sampled rows (30 of the 53 no-logo employers); the
+   list's own favicon is 32 px, under the frontend's 40 px floor, so the row
+   drew a letter, and the harvester saw neither the ATS board nor the
+   employer's site behind the link.
+4. **The same short links kept a quarter of that list out of the feed.** The
+   codes are case-sensitive (`/12A` led to Architect's posting, `/12a` to
+   NVIDIA's; 722 of the internship list's 2,187 codes fold onto another one
+   in lower case, 148 of the new-grad list's 832), and
+   the list ingest guard (`list_posting_keys`) compares URLs in lower case,
+   as it should for `careers.acme.com/Jobs/4417`. The second of each pair
+   was turned away as "the same URL in another letter case". The list's
+   README of 2026-12-08 replayed through the parser and `_classify_and_store`
+   into an empty database: 633 of the 884 postings young enough to insert
+   were stored, 251 (28%) were not.
+
+### Fixes
+
+- `LINKEDIN_BLOCK_COOLDOWN = 2.0` for every caller: a refused call is asked
+  again (2 s pause, doubling); LinkedIn is skipped for the run only after 5
+  refusals in a row. `after_linkedin_block` still keeps anything decided
+  after that from being final.
+- `logo_harvester.time_limit`: a harvest's 30 s cap and `run_harvest`'s 45 s
+  backstop stop while it waits its turn for LinkedIn; the run's budget stays
+  a wall clock, and a harvest it cuts is a budget skip (taken first by the
+  next run), never a miss.
+- `logo_harvest` in the cron-backfill response reports `linkedin_calls`,
+  `linkedin_blocks` and `linkedin_gave_up`, so the Actions log shows how
+  LinkedIn answers Vercel.
+- `logo_resolver.REDIRECTOR_DOMAINS`: a `go.vansh.nyc` link is never a
+  domain hint, and the harvester reads where it points (one request, the
+  redirect is not followed) before the LinkedIn, ATS-board and domain steps.
+  `repair_list_link_domains` (cron-backfill, DB-only, 500 rows per run)
+  re-resolves rows that already stored `vansh.nyc`.
+- `logo_cache.HARVEST_REVISION = 2`, stamped on every miss
+  (`company_logos.source = 'miss@r2'`): a miss the old harvester recorded is
+  due at once and starts its backoff over, so parked employers do not sit
+  out waits of up to 90 days that only counted LinkedIn's refusals.
+- `cross_source_dedup._fold_url_case` (cause 4): posting keys keep the letter
+  case of a short link's code and fold everything else as before. The
+  postings turned away so far are stored the next time each list is parsed
+  (its first new commit after the deploy).
+
+### Measured (the same 55 employers, fixed code, scratch database)
+
+| | Before | Run 1 | Run 2 |
+|---|---|---|---|
+| Employers with a stored logo | 1 (provisional) | 11 | 21 |
+| LinkedIn calls / refused / given up | 1 / 1 / yes | 51 / 22 / no | 52 / 25 / no |
+| Harvested / cut by the budget | 55 / 0 | 28 / 27 | 27 / 0 |
+| Timeouts recorded as misses | 0 | 0 | 0 |
+
+Sources of the 21: LinkedIn job page 8, LinkedIn search 8, verified
+homepage 2, Workday board 1, Greenhouse board 1, s2 1. "Fours (formerly
+Suger)" came from its LinkedIn job page in run 1. LinkedIn's lane is the
+bottleneck: about 28 employers per run, so a backlog drains busiest first
+over several runs.
+
+Cause 4, the same replay of the internship list with the fixed keys: 884 of
+884 stored.
+
+### What still draws a letter
+
+34 of the 55 are complete misses: no source the harvester accepts has a
+logo for the name the row carries. List names that are not the employer's
+("Smartsheet Job Ads", "10 NetScout", "Aptima Inc. (All Jobs)"), renamed
+companies ("Suger Software" is "Fours (formerly Suger)" on LinkedIn now),
+Workday wordmarks wider than 4:1, s2 icons under 64 px, and boards with no
+logo step (iCIMS, UltiPro, Paylocity, SuccessFactors). They retry every 14
+days per attempt.
+
+Not measured: how LinkedIn answers Vercel's addresses. If `linkedin_gave_up`
+is true on most runs, the LinkedIn steps have to run somewhere else (the
+scraper job already reaches LinkedIn from the Actions runner).
+
+### Found on the way, not fixed
+
+`go.vansh.nyc` links also hide the posting itself from `posting_identity`
+(the identity is the short link, not `greenhouse:<id>` or the Workday
+requisition), so a vansh row is never recognized as the posting a board
+crawl already holds (`board_row_for_posting`), and both show in the feed.
+Fixing it means resolving the link at ingest.
