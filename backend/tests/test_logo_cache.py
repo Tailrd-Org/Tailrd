@@ -192,6 +192,14 @@ def test_ats_and_aggregator_hosts_are_never_employer_domains():
     assert domain_from_url("https://www.carvana.com/careers/job?gh_jid=1") == "carvana.com"
 
 
+def test_a_job_lists_short_link_is_never_the_employers_domain():
+    """vanshb03's lists link every posting through go.vansh.nyc, a 302 to the
+    posting on the employer's ATS: the link's host names the list."""
+    assert domain_from_url("https://go.vansh.nyc/1UE?s=y") is None
+    assert domain_from_url("https://vansh.nyc/") is None
+    assert resolve_domain("Smartsheet", apply_url="https://go.vansh.nyc/1UE?s=y") == "smartsheet.com"
+
+
 def test_resolve_domain_priority():
     # registry > company website > employer-hosted apply link > name guess
     assert resolve_domain("Toast", known_domain="toasttab.com",
@@ -213,6 +221,59 @@ def test_company_website_url_only_keeps_real_employer_sites():
     assert company_website_url("javascript:alert(1)") == ""
     assert company_website_url("toasttab.com") == ""
     assert company_website_url("") == ""
+
+
+# --- rows that stored a job list's own domain as the employer's ----------------
+
+VANSH_LINK = "https://go.vansh.nyc/{}?s=y"
+S2_STORED = "https://www.google.com/s2/favicons?domain={}&sz=128"  # what an insert stores
+VANSH_ICON = S2_STORED.format("vansh.nyc")
+
+
+def _branding_of(db, row) -> tuple[str, str]:
+    db.expire_all()
+    row = db.get(ScrapedJob, row.id)
+    return row.company_domain, row.company_logo
+
+
+def test_a_row_that_stored_the_lists_domain_gets_what_an_insert_stores_today(db_session):
+    row = _row(db_session, VANSH_LINK.format("1UV"), company="Medpace",
+               domain="vansh.nyc", logo=VANSH_ICON)
+    other = _row(db_session, "https://jobs.lever.co/acme/1", company="Acme",
+                 domain="acme.com", logo=S2_STORED.format("acme.com"))
+    assert logo_cache.repair_list_link_domains(db_session) == 1
+    assert _branding_of(db_session, row) == ("medpace.com", S2_STORED.format("medpace.com"))
+    assert _branding_of(db_session, other) == ("acme.com", S2_STORED.format("acme.com"))
+    assert logo_cache.repair_list_link_domains(db_session) == 0  # nothing left to repair
+
+
+def test_the_repair_takes_the_logo_stores_word_over_a_name_guess(db_session):
+    path = store_logo(db_session, "Firefly Aerospace",
+                      FakeResult(_logo(), verified_domain="fireflyspace.com"))
+    stored = _row(db_session, VANSH_LINK.format("2A"), company="Firefly Aerospace",
+                  domain="vansh.nyc", logo=path)
+    record_miss(db_session, "Nebo", rejected_domains=["nebo.com"])
+    bogus_guess = _row(db_session, VANSH_LINK.format("2B"), company="Nebo",
+                       domain="vansh.nyc", logo=VANSH_ICON)
+    assert logo_cache.repair_list_link_domains(db_session) == 2
+    assert _branding_of(db_session, stored) == ("fireflyspace.com", path)
+    assert _branding_of(db_session, bogus_guess) == ("", "")
+
+
+def test_the_repair_keeps_a_real_logo_and_reaches_hidden_rows(db_session):
+    row = _row(db_session, VANSH_LINK.format("3A"), company="Tesla", domain="vansh.nyc",
+               logo=LICDN, listing_status="removed")
+    assert logo_cache.repair_list_link_domains(db_session) == 1
+    assert _branding_of(db_session, row) == ("tesla.com", LICDN)
+
+
+def test_the_repair_is_bounded_and_carries_on_where_it_stopped(db_session):
+    rows = [_row(db_session, VANSH_LINK.format(i), company=f"Acme{i}", domain="vansh.nyc",
+                 logo=VANSH_ICON) for i in range(3)]
+    assert logo_cache.repair_list_link_domains(db_session, limit=2) == 2
+    assert [_branding_of(db_session, row)[0] for row in rows] == ["acme0.com", "acme1.com", "vansh.nyc"]
+    assert logo_cache.repair_list_link_domains(db_session, limit=2) == 1
+    assert _branding_of(db_session, rows[2])[0] == "acme2.com"
 
 
 # --- serving endpoint -------------------------------------------------------
@@ -1101,7 +1162,7 @@ async def _refused(request):
     raise httpx.ConnectError("reset by peer")
 
 
-def _cron_pass(db, monkeypatch, routes: dict):
+def _cron_pass(db, monkeypatch, routes: dict, *, linkedin_gave_up: bool = False):
     """One Phase 3 pass with the real harvester and no network: each URL
     containing a `routes` key gets that handler, everything else a 404."""
     async def no_dns(host):
@@ -1124,7 +1185,9 @@ def _cron_pass(db, monkeypatch, routes: dict):
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             stats = await logo_cache.harvest_missing_logos(db, client)
-            assert logo_harvester.linkedin_stats(client)["blocked"] is False  # no 429, ever
+            # Unless the test says so, LinkedIn was never given up on (no
+            # 429 at all, or one it got past).
+            assert logo_harvester.linkedin_stats(client)["blocked"] is linkedin_gave_up
             return stats
 
     return asyncio.run(run())
@@ -1214,3 +1277,156 @@ def test_run_harvest_keeps_each_concurrent_harvests_linkedin_report(db_session, 
         "Answered Co": ("miss", False), "Silent Co": ("miss", True),
     }
     assert logo_harvester.harvest_report.get() is None  # nothing leaks out of run_harvest
+
+
+# --- a LinkedIn rate limit in the cron ------------------------------------------
+
+FOURS_JOB = "https://www.linkedin.com/jobs/view/4493953316"
+FOURS_LOGO = ("https://media.licdn.com/dms/image/v2/FOURS/company-logo_100_100/"
+              "company-logo_100_100/0/1/fours_logo?e=2147483647&v=beta&t=sig")
+
+
+def _linkedin_job_page(org: str, logo_url: str) -> bytes:
+    return (f'<div class="topcard__flavor-row"><a class="topcard__org-name-link" '
+            f'href="https://www.linkedin.com/company/x">\n {org}\n </a>'
+            f'<img class="artdeco-entity-image" data-delayed-url="{logo_url.replace("&", "&amp;")}">'
+            "</div>").encode()
+
+
+def _no_waiting(monkeypatch) -> list[float]:
+    """asyncio.sleep returns at once; the seconds asked for are kept."""
+    slept: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds, result=None):
+        slept.append(seconds)
+        return await real_sleep(0, result)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    return slept
+
+
+def _png_answer(request):
+    return _answers(200, _real_png())(request)
+
+
+def _fours_cron_pass(db, monkeypatch, *, refused: int, **kw):
+    """A cron pass for 'Fours (formerly Suger)': one LinkedIn posting, a logo
+    nowhere but on LinkedIn, which refuses (429) its first `refused` calls.
+    (the row, the pass's stats)."""
+    row = _row(db, FOURS_JOB, company="Fours (formerly Suger)")
+    _no_waiting(monkeypatch)
+    calls = iter(range(1, 1000))
+
+    async def linkedin(request):
+        if next(calls) <= refused:
+            return httpx.Response(429)
+        if "jobPosting/4493953316" in str(request.url):
+            return httpx.Response(
+                200, content=_linkedin_job_page("Fours (formerly Suger)", FOURS_LOGO))
+        return httpx.Response(200, content=b"<ul></ul>")
+
+    stats = _cron_pass(db, monkeypatch, {
+        "linkedin.com/jobs-guest/": linkedin,
+        "media.licdn.com": _png_answer,
+    }, **kw)
+    return row, stats
+
+
+def test_one_linkedin_429_does_not_cost_the_cron_run_its_best_source(db_session, monkeypatch):
+    """LinkedIn's guest endpoints refuse a call now and then and answer the
+    same call a moment later. The cron's first refused call used to end
+    LinkedIn for the whole run, so an employer whose logo only LinkedIn has
+    ('Fours (formerly Suger)', one LinkedIn posting) never got one."""
+    row, stats = _fours_cron_pass(db_session, monkeypatch, refused=1)
+    assert (stats["stored"], stats["missed"], stats["linkedin_deferred"]) == (1, 0, 0)
+    db_session.expire_all()
+    record = db_session.query(CompanyLogo).filter_by(company_key="fours formerly suger").one()
+    assert (record.status, record.source, record.source_url) == ("ok", "linkedin_job", FOURS_LOGO)
+    assert record.next_retry_at is None  # LinkedIn's own pick: final
+    assert _logo_of(db_session, row) == lookup_logo(db_session, "Fours (formerly Suger)")
+    assert _logo_of(db_session, row).startswith("/jobs/logo/")
+
+
+def test_an_employer_the_old_cron_parked_gets_its_logo_on_the_next_run(db_session, monkeypatch):
+    """What the first-429 give-up left behind: a miss per employer LinkedIn
+    was never asked about, its wait doubled on every run that skipped it.
+    The fixed cron does not sit those waits out."""
+    now = datetime.datetime.utcnow()
+    db_session.add(CompanyLogo(
+        company_key="fours formerly suger", display_name="Fours (formerly Suger)",
+        status="miss", attempts=5, checked_at=now - datetime.timedelta(days=3),
+        next_retry_at=now + datetime.timedelta(days=13),
+    ))
+    db_session.commit()
+    row, stats = _fours_cron_pass(db_session, monkeypatch, refused=1)
+    assert (stats["companies_considered"], stats["stored"]) == (1, 1)
+    assert _logo_of(db_session, row).startswith("/jobs/logo/")
+
+
+def _linkedin_search_page(name: str, logo_url: str) -> bytes:
+    return ('<ul><li><div class="base-card base-search-card"><img class="artdeco-entity-image" '
+            f'data-delayed-url="{logo_url.replace("&", "&amp;")}" alt>'
+            '<h4 class="base-search-card__subtitle"> <a class="hidden-nested-link" '
+            f'href="https://www.linkedin.com/company/{name.lower()}?trk=x"> {name} </a> </h4>'
+            "</div></li></ul>").encode()
+
+
+def _harvest_through_one_linkedin_lane(db, monkeypatch, *, interval, **run_kw):
+    """Alpha, Bravo and Charlie, each findable only by LinkedIn's job search,
+    harvested at once by the real harvester on one client: LinkedIn takes
+    one call per `interval` seconds, so Bravo's turn comes after one interval
+    and Charlie's after two. {company: outcome status}."""
+    for name in ("Alpha", "Bravo", "Charlie"):
+        _row(db, f"https://x.test/{name.lower()}-1", company=name)
+    monkeypatch.setattr(company_registry, "load_logo_map", lambda: {})
+    monkeypatch.setattr(logo_harvester, "LINKEDIN_MIN_INTERVAL", interval)
+    plans = logo_cache.plan_harvest(db, company_names_by_key(db), LogoHints)
+    png = _real_png()
+
+    def handler(request):
+        url = str(request.url)
+        if "seeMoreJobPostings" in url:
+            page = _linkedin_search_page(request.url.params["keywords"], FOURS_LOGO)
+            return httpx.Response(200, content=page)
+        if url.startswith("https://media.licdn.com/"):
+            return httpx.Response(200, content=png, headers={"content-type": "image/png"})
+        return httpx.Response(404)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await logo_cache.run_harvest(
+                client, plans, logo_harvester.harvest_company_logo, **run_kw)
+
+    return {o.plan.display: o.status for o in asyncio.run(run())}
+
+
+def test_the_backstop_does_not_cut_a_harvest_waiting_its_turn_for_linkedin(db_session, monkeypatch):
+    statuses = _harvest_through_one_linkedin_lane(
+        db_session, monkeypatch, interval=0.25, budget_s=60, per_company_timeout=0.35)
+    assert statuses == {"Alpha": "ok", "Bravo": "ok", "Charlie": "ok"}
+
+
+def test_a_harvest_still_waiting_for_linkedin_when_the_run_ends_is_skipped(db_session, monkeypatch):
+    """The run's own budget is a wall clock nothing stops: what it cuts is
+    not recorded (no backoff) and goes first on the next run."""
+    statuses = _harvest_through_one_linkedin_lane(
+        db_session, monkeypatch, interval=1.0, budget_s=1.6, per_company_timeout=0.3)
+    assert statuses == {"Alpha": "ok", "Bravo": "ok", "Charlie": "skipped"}
+
+
+def test_the_cron_report_counts_what_linkedin_refused(db_session, monkeypatch):
+    _row, stats = _fours_cron_pass(db_session, monkeypatch, refused=2)
+    assert stats["stored"] == 1
+    assert (stats["linkedin_calls"], stats["linkedin_blocks"], stats["linkedin_gave_up"]) == (3, 2, False)
+
+
+def test_the_cron_gives_up_on_a_linkedin_that_refuses_every_call(db_session, monkeypatch):
+    """Asked five times in a row, then left alone for the run: the miss
+    proves little, so it is looked at again soon."""
+    _row, stats = _fours_cron_pass(db_session, monkeypatch, refused=999, linkedin_gave_up=True)
+    assert (stats["linkedin_calls"], stats["linkedin_blocks"], stats["linkedin_gave_up"]) == (5, 5, True)
+    assert (stats["stored"], stats["missed"], stats["linkedin_deferred"]) == (0, 1, 1)
+    record = db_session.query(CompanyLogo).filter_by(company_key="fours formerly suger").one()
+    assert record.status == "miss"
+    assert record.next_retry_at - record.checked_at == datetime.timedelta(days=1)

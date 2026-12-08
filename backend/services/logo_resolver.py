@@ -76,6 +76,12 @@ _ATS_HOSTS = {
     "remotive.com",
 }
 
+# A job list's own short links: go.vansh.nyc/<code> answers 302 to the
+# posting on the employer's site or ATS (vanshb03's lists link every row
+# this way). The domain names the list, never the employer: no domain hint,
+# and the logo harvester follows the link to see the real posting.
+REDIRECTOR_DOMAINS = frozenset({"vansh.nyc"})
+
 # Curated map for companies whose display name does not map cleanly to a domain.
 # Keys are lowercased, punctuation-stripped company names.
 KNOWN_DOMAINS: dict[str, str] = {
@@ -159,7 +165,7 @@ def domain_from_url(url: Optional[str]) -> Optional[str]:
     """Return the registrable domain for a company website URL.
 
     Returns None for empty input, non-http(s) URLs, or known non-company hosts
-    (job boards, ATS, social, link shorteners).
+    (job boards, ATS, social, link shorteners, a job list's redirector).
     """
     if not url:
         return None
@@ -190,7 +196,7 @@ def domain_from_url(url: Optional[str]) -> Optional[str]:
     # Reject job boards / ATS / social hosts, not real company sites.
     if registrable in _NON_COMPANY_HOSTS or host in _NON_COMPANY_HOSTS:
         return None
-    if registrable in _ATS_HOSTS:
+    if registrable in _ATS_HOSTS or registrable in REDIRECTOR_DOMAINS:
         return None
 
     return registrable

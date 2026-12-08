@@ -638,9 +638,11 @@ async def cron_backfill(
     that have none yet (services/logo_cache.py). The network phases are
     bounded, and the pass is planned to finish inside BACKFILL_BUDGET_S.
     DB-only steps also heal visible rows whose country contradicts their
-    location (listing_freshness.repair_country) and move legacy
+    location (listing_freshness.repair_country), move legacy
     SmartRecruiters rows to their posting URL
-    (legacy_urls.migrate_legacy_smartrecruiters)."""
+    (legacy_urls.migrate_legacy_smartrecruiters), and re-resolve rows that
+    stored a job list's own domain as their employer's
+    (logo_cache.repair_list_link_domains)."""
     import httpx
     from backend.services import listing_freshness, logo_cache
 
@@ -797,6 +799,18 @@ async def cron_backfill(
                 logger.exception("cron-backfill legacy SmartRecruiters migration failed")
                 legacy_sr_stats = {"error": True}
 
+        # Rows that stored a job list's own domain as their employer's
+        # ('vansh.nyc', off the list's go.vansh.nyc apply links) are
+        # re-resolved, before the harvest below plans with their domains.
+        # DB-only and bounded, under the same harvest mark.
+        list_link_domains_repaired = 0
+        if loop.time() < harvest_deadline:
+            try:
+                list_link_domains_repaired = logo_cache.repair_list_link_domains(db)
+            except Exception:
+                db.rollback()
+                logger.exception("cron-backfill list-link domain repair failed")
+
         # Phase 3: self-hosted logos. Rows of employers whose logo is already
         # stored get re-pointed at it; employers with none are harvested
         # (busiest first, misses on a 14d-per-attempt backoff) inside a
@@ -838,6 +852,7 @@ async def cron_backfill(
         "domains_fixed": domains_fixed,
         "country_repair": country_stats,
         "legacy_smartrecruiters": legacy_sr_stats,
+        "list_link_domains_repaired": list_link_domains_repaired,
         # Back-compat names: companies harvested, logos stored.
         "logo_domains_probed": logo_stats.get("companies_attempted", 0),
         "logos_harvested": logo_stats.get("stored", 0),

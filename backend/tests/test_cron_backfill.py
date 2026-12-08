@@ -385,10 +385,36 @@ def test_backfill_miss_backs_off_and_clears_bogus_domain(client, db_session, mon
     assert db_session.get(ScrapedJob, row.id).company_domain == ""
 
 
+def test_backfill_repairs_a_lists_domain_before_it_plans_the_harvest(client, db_session, monkeypatch):
+    """A row from vansh's lists stored the list's own domain (read off its
+    go.vansh.nyc apply link): the pass re-resolves it, and the harvest it
+    then plans is not sent to the list's site."""
+    row = _mk(db_session, "https://go.vansh.nyc/1UV?s=y", company="Medpace",
+              description="Run clinical trials software. " * 5)
+    row.company_domain = "vansh.nyc"
+    row.company_logo = "https://www.google.com/s2/favicons?domain=vansh.nyc&sz=128"
+    db_session.commit()
+    planned = []
+
+    async def fake_harvest(client_, hints):
+        planned.append(list(hints.domains))
+        return None
+
+    monkeypatch.setattr("backend.routers.jobs.extract_description_from_url", _no_description)
+    monkeypatch.setattr(logo_harvester, "harvest_company_logo", fake_harvest, raising=False)
+    body = client.post("/jobs/cron-backfill", headers=_cron_headers(monkeypatch)).json()
+    assert body["list_link_domains_repaired"] == 1
+    assert planned == [["medpace.com"]]
+    db_session.expire_all()
+    stored = db_session.get(ScrapedJob, row.id)
+    assert stored.company_domain == "medpace.com"
+    assert stored.company_logo == "https://www.google.com/s2/favicons?domain=medpace.com&sz=128"
+
+
 def test_backfill_retries_a_due_miss(client, db_session, monkeypatch):
     _mk(db_session, "https://x.test/due-1", company="Retry Me")
     db_session.add(CompanyLogo(
-        company_key="retry me", status="miss", attempts=2,
+        company_key="retry me", status="miss", attempts=2, source=logo_cache.MISS_SOURCE,
         next_retry_at=datetime.datetime.utcnow() - datetime.timedelta(hours=1),
     ))
     db_session.commit()
@@ -404,6 +430,39 @@ def test_backfill_retries_a_due_miss(client, db_session, monkeypatch):
     assert calls == ["Retry Me"]
     db_session.expire_all()
     assert db_session.query(CompanyLogo).filter_by(company_key="retry me").one().attempts == 3
+
+
+def test_backfill_gives_a_miss_an_older_harvester_parked_a_fresh_look(client, db_session, monkeypatch):
+    """Until harvest revision 2 the cron gave up on LinkedIn for the whole run
+    at its first 429, and parked the employers behind it for up to 90 days.
+    A miss recorded before that fix is due at once, with a fresh backoff."""
+    _mk(db_session, "https://x.test/parked-1", company="Parked Away")
+    now = datetime.datetime.utcnow()
+    db_session.add(CompanyLogo(
+        company_key="parked away", status="miss", attempts=6, rejected_domains=["parkedaway.com"],
+        checked_at=now - datetime.timedelta(days=2),
+        next_retry_at=now + datetime.timedelta(days=30),
+    ))
+    db_session.commit()
+    calls = []
+
+    async def fake_harvest(client_, hints):
+        calls.append(hints.company)
+        return None
+
+    monkeypatch.setattr("backend.routers.jobs.extract_description_from_url", _no_description)
+    monkeypatch.setattr(logo_harvester, "harvest_company_logo", fake_harvest, raising=False)
+    client.post("/jobs/cron-backfill", headers=_cron_headers(monkeypatch))
+    assert calls == ["Parked Away"]
+    db_session.expire_all()
+    record = db_session.query(CompanyLogo).filter_by(company_key="parked away").one()
+    assert record.attempts == 1  # the old count measured LinkedIn's refusals
+    assert record.next_retry_at - record.checked_at == datetime.timedelta(days=14)
+    assert record.rejected_domains == ["parkedaway.com"]  # proven bogus stays proven
+
+    # This harvester's own miss now: it waits out its backoff like any other.
+    client.post("/jobs/cron-backfill", headers=_cron_headers(monkeypatch))
+    assert calls == ["Parked Away"]
 
 
 def test_backfill_repoints_rows_planted_after_a_store(client, db_session, monkeypatch):

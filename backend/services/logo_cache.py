@@ -44,10 +44,12 @@ from sqlalchemy.orm import Session
 from backend.db.models import CompanyLogo, ScrapedJob
 from backend.services.location_parser import fold
 from backend.services.logo_resolver import (
+    REDIRECTOR_DOMAINS,
     curated_domain,
     domain_from_logo_url,
     domain_from_name,
     domain_from_url,
+    resolve_logo,
 )
 
 logger = logging.getLogger(__name__)
@@ -64,6 +66,14 @@ RETRY_CAP = datetime.timedelta(days=90)
 # A result LinkedIn had no say in (it rate-limited the cron first) is looked
 # at again soon: see recheck_delay.
 RECHECK_STEP = datetime.timedelta(days=1)
+# Revision of the harvest, kept on each miss it records ('miss@r2' in the
+# record's `source`, which names the cascade step on an 'ok' record). A miss
+# an earlier revision recorded is due at once and starts its backoff over;
+# bump this when a harvester fix should reach every parked employer once.
+# r2: until then the cron gave up on LinkedIn for the whole run at its first
+# 429, so most misses only counted LinkedIn's refusals, doubling up to 90 days.
+HARVEST_REVISION = 2
+MISS_SOURCE = f"miss@r{HARVEST_REVISION}"
 
 # cron-backfill Phase 3 budget. The "hourly" workflow really fires ~6x/day at
 # irregular gaps, so each run has to make real progress on its own; busiest
@@ -72,9 +82,12 @@ HARVEST_BUDGET_S = 150.0
 HARVEST_CONCURRENCY = 6
 HARVEST_MAX_COMPANIES = 150
 # Backstop only: the harvester's own cap (logo_harvester.HARVEST_TIME_CAP,
-# 30s) ends a slow company first, and that reads as a timeout too.
+# 30s) ends a slow company first, and that reads as a timeout too. Both
+# stop while a harvest waits its turn for LinkedIn (logo_harvester.time_limit).
 HARVEST_PER_COMPANY_TIMEOUT_S = 45.0
 _REPROPAGATE_MAX_COMPANIES = 200
+# Rows per run that repair_list_link_domains re-resolves.
+REPAIR_LIST_LINK_DOMAINS_LIMIT = 500
 _SUSPECT_DOMAINS_PER_COMPANY = 3
 
 _IN_CHUNK = 400
@@ -290,6 +303,52 @@ def brand(
     return logo, domain
 
 
+def repair_list_link_domains(
+    db: Session, *, limit: int = REPAIR_LIST_LINK_DOMAINS_LIMIT
+) -> int:
+    """Rows that stored a job list's own domain as their employer's
+    ('vansh.nyc', read off a go.vansh.nyc/<code> apply link before
+    domain_from_url refused it) get what an insert stores today: the store's
+    verified domain, else the company website's, the curated one or the name
+    guess, never a guess the harvester proved bogus. A favicon URL built
+    from the list's domain goes the same way; a real logo stays.
+
+    Until then every such row draws a letter (the list's own favicon is
+    32px) and sends the harvester to the list's site. DB-only and bounded:
+    one column-only SELECT of at most `limit` rows, visible or not (lowest
+    id first; a repaired row no longer matches), then one UPDATE per
+    distinct result. Commits. Returns the rows repaired."""
+    rows = (
+        db.query(
+            ScrapedJob.id, ScrapedJob.company, ScrapedJob.company_url, ScrapedJob.url,
+            ScrapedJob.company_logo,
+        )
+        .filter(ScrapedJob.company_domain.in_(sorted(REDIRECTOR_DOMAINS)))
+        .order_by(ScrapedJob.id.asc())
+        .limit(limit)
+        .all()
+    )
+    if not rows:
+        return 0
+    branding = load_branding(db, {company for _id, company, *_rest in rows})
+    repairs: dict[tuple, list[int]] = {}
+    for row_id, company, company_url, url, current_logo in rows:
+        logo, domain = brand(
+            branding, company, *resolve_logo(company, company_url, apply_url=url)
+        )
+        values = {"company_domain": domain}  # '' rather than NULL, as in _forget_domains
+        if logo_quality(current_logo) == 0:  # none, or a favicon built from the domain
+            values["company_logo"] = logo
+        repairs.setdefault(tuple(sorted(values.items())), []).append(row_id)
+    for values, ids in repairs.items():
+        for chunk in _chunks(ids):
+            db.query(ScrapedJob).filter(ScrapedJob.id.in_(chunk)).update(
+                dict(values), synchronize_session=False
+            )
+    db.commit()
+    return len(rows)
+
+
 # ─── Store + propagate ───────────────────────────────────────────────────────
 
 def company_names_by_key(db: Session) -> dict[str, list[str]]:
@@ -497,7 +556,8 @@ def record_miss(
     """Remember that nothing usable was found, and when to try again. Guessed
     domains proven bogus are cleared from the employer's rows (with the
     favicon URLs built from them) so the frontend stops rendering a parked
-    domain's icon. Commits.
+    domain's icon. The miss is stamped with this HARVEST_REVISION; the
+    attempts an earlier revision counted do not lengthen its backoff. Commits.
 
     linkedin_skipped: LinkedIn never answered for this employer (rate-limited
     before its turn, or no answer at all), so the miss proves little and is
@@ -513,7 +573,7 @@ def record_miss(
     row = (
         db.query(
             CompanyLogo.status, CompanyLogo.attempts, CompanyLogo.rejected_domains,
-            CompanyLogo.next_retry_at,
+            CompanyLogo.next_retry_at, CompanyLogo.source,
         )
         .filter(CompanyLogo.company_key == key)
         .first()
@@ -536,11 +596,14 @@ def record_miss(
     previous_attempts, previous_rejected = (
         (row.attempts or 0, set(row.rejected_domains or ())) if row is not None else (0, set())
     )
+    if row is not None and row.source != MISS_SOURCE:
+        previous_attempts = 0  # an earlier revision's count: see HARVEST_REVISION
     attempts = previous_attempts + 1
     delay = recheck_delay(attempts) if linkedin_skipped else retry_delay(attempts)
     _upsert(db, key, {
         "display_name": clean_company_name(company),
         "status": STATUS_MISS,
+        "source": MISS_SOURCE,
         "attempts": attempts,
         "rejected_domains": sorted(previous_rejected | set(bogus)),
         "checked_at": now,
@@ -990,10 +1053,10 @@ def _pick_companies(
     force: set[str] | None = None,
 ) -> tuple[list[tuple[str, str, int]], dict[str, _Record]]:
     """[(key, display name, visible rows)] of employers with visible rows and
-    no stored logo whose retry is due (any miss with retry_misses), most
-    visible rows first, then provisional logos due for a re-check; `force`
-    keys are due whatever is stored. Optionally only the `only` keys. Plus
-    their records."""
+    no stored logo whose retry is due (any miss with retry_misses, and any
+    an earlier HARVEST_REVISION recorded), most visible rows first, then
+    provisional logos due for a re-check; `force` keys are due whatever is
+    stored. Optionally only the `only` keys. Plus their records."""
     force = force or set()
     counts: Counter = Counter()
     spellings: dict[str, Counter] = {}
@@ -1036,7 +1099,12 @@ def _pick_companies(
             return True
         if record.status == STATUS_OK:  # final never; provisional once due
             return record.provisional and (retry_misses or record.next_retry_at <= now)
-        return retry_misses or record.next_retry_at is None or record.next_retry_at <= now
+        return (
+            retry_misses
+            or record.next_retry_at is None
+            or record.next_retry_at <= now
+            or record.source != MISS_SOURCE  # parked by an earlier HARVEST_REVISION
+        )
 
     def recheck_only(key: str) -> bool:
         return key in records and records[key].provisional and key not in force
@@ -1267,7 +1335,7 @@ async def run_harvest(
     the harvester's own time cap ended is a 'timeout' (not a miss), and an
     outcome LinkedIn never answered carries linkedin_missing. A stand-in
     that ignores the report reads as a complete harvest."""
-    from backend.services.logo_harvester import HarvestReport, harvest_report
+    from backend.services.logo_harvester import HarvestReport, harvest_report, time_limit
 
     loop = asyncio.get_running_loop()
     deadline = loop.time() + budget_s
@@ -1278,18 +1346,20 @@ async def run_harvest(
             remaining = deadline - loop.time()
             if remaining <= 1:
                 return HarvestOutcome(plan, "skipped", None, [])
-            cut_by_budget = remaining < per_company_timeout
             # Set in this plan's own task: concurrent harvests never share one.
             report = HarvestReport()
             token = harvest_report.set(report)
+            # The run's budget is a wall clock; the per-company backstop is
+            # the company's own time, like the harvester's cap inside it
+            # (time_limit: waiting its turn for LinkedIn is not counted).
+            budget = asyncio.timeout(remaining if remaining != float("inf") else None)
             try:
-                result = await asyncio.wait_for(
-                    harvest(client, plan.hints),
-                    timeout=min(remaining, per_company_timeout),
-                )
-            except asyncio.TimeoutError:
+                async with budget:
+                    async with time_limit(per_company_timeout):
+                        result = await harvest(client, plan.hints)
+            except TimeoutError:
                 # The run ran out (skipped, retried next run), or the company did.
-                status = "skipped" if cut_by_budget else "timeout"
+                status = "skipped" if budget.expired() else "timeout"
                 return HarvestOutcome(plan, status, None, [], report.linkedin_missing)
             except Exception:
                 logger.exception("logo harvest failed for %r", plan.display)
@@ -1328,7 +1398,7 @@ def new_harvest_stats() -> dict:
         "companies_considered": 0,
         "companies_attempted": 0,
         "stored": 0,
-        "provisional": 0,  # of stored: lower-tier picks made after a LinkedIn 429
+        "provisional": 0,  # of stored: lower-tier picks LinkedIn had no say in
         "missed": 0,
         "linkedin_deferred": 0,  # of missed: retried soon, LinkedIn had no say
         "timeouts": 0,
@@ -1336,6 +1406,11 @@ def new_harvest_stats() -> dict:
         "skipped_budget": 0,
         "rows_updated": 0,
         "domains_rejected": 0,
+        # How LinkedIn, the best source, answered this run: calls made, how
+        # many it refused (429/999), and whether it was given up on.
+        "linkedin_calls": 0,
+        "linkedin_blocks": 0,
+        "linkedin_gave_up": False,
     }
 
 
@@ -1452,13 +1527,18 @@ async def harvest_missing_logos(
     The harvester's own per-company cap (logo_harvester.HARVEST_TIME_CAP)
     ends a slow company first and reads as a timeout here (retried after the
     backoff, never making a provisional logo final);
-    HARVEST_PER_COMPANY_TIMEOUT_S is the backstop around it.
+    HARVEST_PER_COMPANY_TIMEOUT_S is the backstop around it. Neither counts
+    the time a harvest waits its turn for LinkedIn (one call at a time, and
+    paused after a refusal); a harvest still waiting when the budget ends is
+    a budget skip, never a miss.
 
-    A LinkedIn 429 makes the harvester skip LinkedIn for the rest of the run
-    (LINKEDIN_BLOCK_COOLDOWN is None here); what finished after that, and
-    whatever LinkedIn never answered without a 429, is written through
-    after_linkedin_block, so no lower-tier pick is final before LinkedIn
-    had its say."""
+    The harvester asks a LinkedIn that refused a call (429/999) again after
+    a short pause, and skips it for the rest of the run only once it refused
+    several times in a row (logo_harvester.LINKEDIN_BLOCK_COOLDOWN). What
+    finished after that, and whatever LinkedIn never answered without a
+    refusal, is written through after_linkedin_block, so no lower-tier pick
+    is final before LinkedIn had its say. The stats say how LinkedIn
+    answered (linkedin_calls, linkedin_blocks, linkedin_gave_up)."""
     stats = new_harvest_stats()
     try:
         from backend.services.logo_harvester import (
@@ -1496,6 +1576,9 @@ async def harvest_missing_logos(
         on_done=mark,
     )
     linkedin = linkedin_stats(client)
+    stats["linkedin_calls"] = linkedin["calls"]
+    stats["linkedin_blocks"] = linkedin["blocks"]
+    stats["linkedin_gave_up"] = linkedin["blocked"]
     blocked_at = linkedin["blocked_at"] if linkedin["blocked"] else None
     outcomes = after_linkedin_block(outcomes, finished, blocked_at)
     apply_outcomes(db, outcomes, stats)

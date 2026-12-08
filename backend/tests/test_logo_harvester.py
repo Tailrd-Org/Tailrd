@@ -43,7 +43,8 @@ NXDOMAINS: set[str] = set()
 
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch):
-    """No real DNS, no LinkedIn pacing delay."""
+    """No real DNS, no LinkedIn pacing delay, and only a token pause after a
+    LinkedIn rate limit (the real one is seconds)."""
     NXDOMAINS.clear()
 
     async def fake_resolves(host):
@@ -51,6 +52,7 @@ def _offline(monkeypatch):
 
     monkeypatch.setattr(lh, "_resolves", fake_resolves)
     monkeypatch.setattr(lh, "LINKEDIN_MIN_INTERVAL", 0)
+    monkeypatch.setattr(lh, "LINKEDIN_BLOCK_COOLDOWN", 0.001)
 
 
 # --- fixtures ---------------------------------------------------------------
@@ -397,7 +399,13 @@ async def test_linkedin_cooldown_gives_up_after_repeated_blocks(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_linkedin_429_skips_linkedin_for_the_rest_of_the_run():
+@pytest.mark.parametrize("cooldown,asked", [(0.001, 5), (None, 1)],
+                         ids=["asked-again-first", "no-cooldown"])
+async def test_a_refusing_linkedin_is_skipped_for_the_rest_of_the_run(monkeypatch, cooldown, asked):
+    """Every LinkedIn call is refused: the first one is asked again a few
+    times (never without a cooldown), then LinkedIn is left alone and the
+    cascade goes on with the other sources."""
+    monkeypatch.setattr(lh, "LINKEDIN_BLOCK_COOLDOWN", cooldown)
     log: list[str] = []
     result = await _harvest(
         [(r"linkedin\.com", (429, b"")),
@@ -412,7 +420,9 @@ async def test_linkedin_429_skips_linkedin_for_the_rest_of_the_run():
         log,
     )
     assert result.source == "ats_ashby"
-    assert sum("linkedin.com" in u for u in log) == 1  # no second job page, no search
+    linkedin = [u for u in log if "linkedin.com" in u]
+    # Only the first job page, `asked` times: no second job page, no search.
+    assert linkedin == ["https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/4470193130"] * asked
 
 
 async def _reported(routes, hints, **kw):
@@ -480,6 +490,64 @@ async def test_report_time_cap_and_the_steps_linkedin_was_never_needed_for():
     assert (report.linkedin_asked, report.linkedin_missing, report.timed_out) == (False, False, False)
     # Without a report set (the legacy URL API) nothing is recorded, nothing breaks.
     assert await _harvest([(r"seeMoreJobPostings", (503, b""))], LogoHints(company="Acme")) is None
+
+
+async def _named_search(request):
+    """LinkedIn's job search answering with the one employer asked for."""
+    name = request.url.params["keywords"]
+    return httpx.Response(200, content=_search_page((name, name.lower(), "AAA")))
+
+
+@pytest.mark.asyncio
+async def test_waiting_its_turn_for_linkedin_is_not_on_a_companys_time_cap(monkeypatch):
+    """Harvests share one paced LinkedIn lane. Four at once: the last one
+    waits three intervals for its turn, longer than its whole time cap."""
+    monkeypatch.setattr(lh, "LINKEDIN_MIN_INTERVAL", 0.2)
+    routes = [(r"seeMoreJobPostings", _named_search), (LICDN, (200, LOGO, "image/png"))]
+    async with httpx.AsyncClient(transport=_router(routes)) as client:
+        results = await asyncio.gather(*[
+            harvest_company_logo(client, LogoHints(company=name), time_cap=0.4)
+            for name in ("Alpha", "Bravo", "Charlie", "Delta")
+        ])
+    assert [r and r.source for r in results] == ["linkedin_search"] * 4
+
+
+@pytest.mark.asyncio
+async def test_a_linkedin_rate_limit_pause_is_not_on_a_companys_time_cap(monkeypatch):
+    monkeypatch.setattr(lh, "LINKEDIN_BLOCK_COOLDOWN", 0.2)  # pauses 0.2s, then 0.4s
+    answers = iter([429, 429])
+
+    async def job_page(request):
+        status = next(answers, 200)
+        return httpx.Response(status, content=_li_job_page("Kinaxis") if status == 200 else b"")
+
+    result, report = await _reported(
+        [(r"jobs-guest/jobs/api/jobPosting/", job_page), (LICDN + "AAA", (200, LOGO, "image/png"))],
+        LogoHints(company="Kinaxis", job_urls=["https://www.linkedin.com/jobs/view/4470193130"]),
+        time_cap=0.3,
+    )
+    assert result is not None and result.source == "linkedin_job"
+    assert report.timed_out is False
+
+
+@pytest.mark.asyncio
+async def test_the_time_cap_runs_again_once_linkedin_has_answered(monkeypatch):
+    """The clock only stops for the wait: a company whose own sources hang
+    after LinkedIn's turn is still ended by its cap."""
+    monkeypatch.setattr(lh, "LINKEDIN_MIN_INTERVAL", 0.3)
+    routes = [(r"seeMoreJobPostings", (200, b"<ul></ul>")), (r"wikidata\.org", _tarpit)]
+    async with httpx.AsyncClient(transport=_router(routes)) as client:
+        await harvest_company_logo(client, LogoHints(company="First"), time_cap=0.05)  # takes the lane
+        report = lh.HarvestReport()
+        token = lh.harvest_report.set(report)
+        started = time.monotonic()
+        try:
+            result = await harvest_company_logo(client, LogoHints(company="Acme"), time_cap=0.2)
+        finally:
+            lh.harvest_report.reset(token)
+    assert result is None and report.timed_out is True
+    assert report.linkedin_answered is True  # it waited ~0.3s for its turn and got its answer
+    assert time.monotonic() - started < 2
 
 
 @pytest.mark.asyncio
@@ -622,6 +690,52 @@ async def test_cascade_order_linkedin_before_ats_before_homepage():
     homepage = await _harvest(routes[2:3] + routes[4:], hints, log)
     assert homepage.source == "homepage" and homepage.verified_domain == "acme.example"
     assert not any("wikidata" in u or "s2/favicons" in u for u in log)
+
+
+# --- job links behind a list's short link --------------------------------------------
+
+SHORT_LINK = "https://go.vansh.nyc/1UE?s=y"
+
+
+def _redirects_to(url: str) -> tuple:
+    return (302, b"", "text/html", {"location": url})
+
+
+@pytest.mark.asyncio
+async def test_the_board_behind_a_lists_short_link_gives_the_logo():
+    """vansh's lists link every posting through go.vansh.nyc; the board the
+    posting really sits on has the employer's logo."""
+    job_url, board_routes = ATS_CASES["greenhouse"]
+    result = await _harvest(
+        [(r"go\.vansh\.nyc/1UE", _redirects_to(job_url))] + board_routes,
+        LogoHints(company="Acme", job_urls=[SHORT_LINK]),
+    )
+    assert result is not None and result.source == "ats_greenhouse"
+
+
+@pytest.mark.asyncio
+async def test_the_employers_own_site_behind_a_lists_short_link_is_a_domain_hint():
+    result = await _harvest(
+        [(r"go\.vansh\.nyc/1UE", _redirects_to("https://careers.clydeinc.example/jobs/34757?lang=en-us")),
+         (r"https://clydeinc\.example/$", (200, b"<title>Clyde Companies</title>"
+                                                b'<link rel="apple-touch-icon" href="/touch.png">')),
+         (r"clydeinc\.example/touch\.png", (200, LOGO, "image/png"))],
+        LogoHints(company="Clyde Companies", job_urls=[SHORT_LINK]),
+    )
+    assert result is not None
+    assert (result.source, result.verified_domain) == ("homepage", "clydeinc.example")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [(404, b""), (200, b"<html>gone</html>"), (302, b""), _refused],
+                         ids=["404", "no-redirect", "no-location", "refused"])
+async def test_a_short_link_that_leads_nowhere_costs_the_other_job_links_nothing(answer):
+    job_url, board_routes = ATS_CASES["greenhouse"]
+    result = await _harvest(
+        [(r"go\.vansh\.nyc/1UE", answer)] + board_routes,
+        LogoHints(company="Acme", job_urls=[SHORT_LINK, job_url]),
+    )
+    assert result is not None and result.source == "ats_greenhouse"
 
 
 # --- 4. homepage on verified domains only ----------------------------------------

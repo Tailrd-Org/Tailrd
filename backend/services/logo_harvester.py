@@ -27,6 +27,10 @@ hotlinking a third party. Order and hit rates (prod, 250 no-logo companies):
 6. google s2 at 256px on a verified domain (normalize_logo rejects the
    globe/GoDaddy placeholders and tiny favicons).
 
+A job link that is a job list's own short link (go.vansh.nyc/<code>, a 302
+to the real posting) is followed one hop first, so steps 1, 3 and 4 see the
+posting's board or the employer's site instead of the list's redirector.
+
 Nothing here raises: every HTTP call carries its own timeout, a harvest has
 a per-company time cap, and a miss is None.
 """
@@ -35,6 +39,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import contextvars
 import html
 import json
@@ -49,7 +54,7 @@ from urllib.parse import parse_qs, quote, unquote, unquote_to_bytes, urljoin, ur
 import httpx
 
 from backend.services.logo_image import NormalizedLogo, image_size, normalize_logo
-from backend.services.logo_resolver import _registrable_domain
+from backend.services.logo_resolver import REDIRECTOR_DOMAINS, _registrable_domain, domain_from_url
 
 logger = logging.getLogger(__name__)
 
@@ -361,15 +366,64 @@ async def _try_logo(
     return logo
 
 
-# What a 429/999 does to the rest of a client's run. None (the cron): LinkedIn
-# is skipped for the rest of the run, and logo_cache.after_linkedin_block
-# keeps what finished after that from being final (a lower-tier pick is
-# stored provisionally and re-checked, a miss is retried soon). Seconds (the
-# one-time backfill, where a skipped LinkedIn step means a worse logo stored
-# for good): LinkedIn pauses that long, doubling on each block in a row, and
-# queued calls wait instead of falling through; after _LINKEDIN_MAX_BLOCKS
-# blocks in a row it is skipped.
-LINKEDIN_BLOCK_COOLDOWN: float | None = None
+# The time caps the current harvest runs under: its own (harvest_company_logo)
+# and its caller's backstop (logo_cache.run_harvest).
+_time_caps: contextvars.ContextVar[tuple] = contextvars.ContextVar(
+    "logo_harvest_time_caps", default=()
+)
+
+
+@contextlib.asynccontextmanager
+async def time_limit(seconds: float):
+    """asyncio.timeout(seconds) around a harvest: TimeoutError once the time
+    is up. Only the company's own time counts: the clock stops while the
+    harvest waits its turn for LinkedIn (_off_the_clock)."""
+    async with asyncio.timeout(seconds) as cap:
+        token = _time_caps.set(_time_caps.get() + (cap,))
+        try:
+            yield cap
+        finally:
+            _time_caps.reset(token)
+
+
+@contextlib.contextmanager
+def _off_the_clock():
+    """Stop the current harvest's time caps for the length of the block.
+
+    Every harvest on a client shares one paced LinkedIn lane. Waiting there
+    for other harvests' calls, or out a rate-limit pause, says nothing about
+    how slow this company's own sources are; counted against its cap, the
+    wait ended harvests LinkedIn had not answered yet, and left the ones it
+    did answer no time for the rest of the cascade."""
+    loop = asyncio.get_running_loop()
+    stopped = []
+    for cap in _time_caps.get():
+        when = cap.when()
+        if when is not None and not cap.expired():
+            cap.reschedule(None)
+            stopped.append((cap, when))
+    started = loop.time()
+    try:
+        yield
+    finally:
+        waited = loop.time() - started
+        for cap, when in stopped:
+            cap.reschedule(when + waited)
+
+
+# What a 429/999 does to a client's run. LinkedIn's guest endpoints refuse a
+# call now and then (the job search nearly every other one, measured
+# 2026-12, whatever the pacing) and answer the same call seconds later, so a
+# refused call is asked again: LinkedIn pauses this many seconds, doubling on
+# each block in a row, and queued calls wait instead of falling through.
+# After _LINKEDIN_MAX_BLOCKS blocks in a row it really is refusing, and it
+# is skipped for the rest of the run; logo_cache.after_linkedin_block keeps
+# what finishes after that from being final (a lower-tier pick is stored
+# provisionally and re-checked, a miss is retried soon). The cron runs with
+# this default (30s of pauses at worst); the one-time backfill, where a
+# skipped LinkedIn step means a worse logo stored for good, sets its own
+# longer pause. None skips LinkedIn at the first block.
+LINKEDIN_BLOCK_COOLDOWN: float | None = 2.0
 _LINKEDIN_MAX_BLOCKS = 4
 _LINKEDIN_MAX_COOLDOWN = 600.0
 
@@ -412,11 +466,16 @@ async def _linkedin_get(
         gate = _linkedin_gates[client] = _LinkedInGate()
     if gate.blocked:
         return None
-    async with gate.lock:
+    # Its turn, the pacing and a rate-limit pause are waits (off the
+    # harvest's clock); the request itself is the company's own time.
+    with _off_the_clock():
+        await gate.lock.acquire()
+    try:
         while not gate.blocked:
             wait = gate.last + LINKEDIN_MIN_INTERVAL - time.monotonic()
             if wait > 0:
-                await asyncio.sleep(wait)
+                with _off_the_clock():
+                    await asyncio.sleep(wait)
             try:
                 resp = await client.get(
                     url, params=params, headers=_HARVEST_HEADERS,
@@ -442,7 +501,10 @@ async def _linkedin_get(
             logger.info("logo harvest: LinkedIn rate-limited (%s), pausing %.0fs",
                         resp.status_code, pause)
             # The lock stays held: every queued LinkedIn call waits this out.
-            await asyncio.sleep(pause)
+            with _off_the_clock():
+                await asyncio.sleep(pause)
+    finally:
+        gate.lock.release()
     return None
 
 
@@ -558,6 +620,43 @@ async def _linkedin_search_logo(
         if logo:
             return logo, url
     return None
+
+
+# --- job links behind a list's short link -------------------------------------
+
+async def _redirect_target(client: httpx.AsyncClient, url: str) -> str:
+    """Where a short link redirects to: the redirect is read, not followed."""
+    try:
+        resp = await client.get(
+            url, headers=_HARVEST_HEADERS, timeout=_TIMEOUT, follow_redirects=False
+        )
+    except Exception:
+        return ""
+    location = resp.headers.get("location") if 300 <= resp.status_code < 400 else None
+    target = urljoin(url, location.strip()) if location else ""
+    return target if target.startswith(("https://", "http://")) else ""
+
+
+async def _behind_short_links(
+    client: httpx.AsyncClient, job_urls: list[str]
+) -> tuple[list[str], list[str]]:
+    """`job_urls` with each of a job list's short links (REDIRECTOR_DOMAINS:
+    go.vansh.nyc/<code>) replaced by the posting it redirects to, and the
+    employer domains those postings sit on (an apply link on the employer's
+    own site; an ATS host is nobody's domain). The short link itself names
+    no board and no employer; one that leads nowhere is dropped."""
+    urls: list[str] = []
+    domains: list[str] = []
+    for url in job_urls:
+        host = (urlparse(url or "").hostname or "").lower()
+        if _registrable_domain(host) not in REDIRECTOR_DOMAINS:
+            urls.append(url)
+            continue
+        target = await _redirect_target(client, url)
+        if target:
+            urls.append(target)
+            domains.append(domain_from_url(target) or "")
+    return _dedupe(urls), _dedupe(domains)
 
 
 # --- 3. ATS board logos -----------------------------------------------------
@@ -1058,11 +1157,13 @@ async def _harvest(client: httpx.AsyncClient, hints: LogoHints) -> HarvestResult
     if hit:
         return hit
 
+    job_urls, apply_domains = await _behind_short_links(client, hints.job_urls or [])
+
     if name_key(company):
         report = harvest_report.get()
         if report is not None:
             report.linkedin_asked = True
-        for job_id in _linkedin_job_ids(hints.job_urls or [])[:2]:
+        for job_id in _linkedin_job_ids(job_urls)[:2]:
             found = await _linkedin_job_logo(client, job_id, company)
             if found:
                 return HarvestResult(found[0], "linkedin_job", found[1])
@@ -1071,12 +1172,13 @@ async def _harvest(client: httpx.AsyncClient, hints: LogoHints) -> HarvestResult
             return HarvestResult(found[0], "linkedin_search", found[1])
 
     discovered: list[str] = []
-    hit = await _from_ats(client, hints.job_urls or [], discovered)
+    hit = await _from_ats(client, job_urls, discovered)
     if hit:
         return hit
 
     sites: list[_VerifiedSite] = []
-    for domain in _dedupe(discovered + [_clean_domain(d) for d in hints.domains or []])[:3]:
+    hinted = [_clean_domain(d) for d in hints.domains or []]
+    for domain in _dedupe(discovered + apply_domains + hinted)[:3]:
         site = await _verify(client, domain, company)
         if site and site.domain not in [s.domain for s in sites]:
             sites.append(site)
@@ -1106,12 +1208,14 @@ async def harvest_company_logo(
 ) -> HarvestResult | None:
     """Best real logo for a company, downloaded and normalized, or None.
 
-    Never raises; gives up after time_cap seconds (HARVEST_TIME_CAP), which
-    the current harvest_report records as timed_out."""
+    Never raises; gives up after time_cap seconds (HARVEST_TIME_CAP) of the
+    company's own time (waiting its turn for LinkedIn is not counted, see
+    time_limit), which the current harvest_report records as timed_out."""
     token = _blocked_shas.set(frozenset(getattr(hints, "blocked_shas", None) or ()))
     try:
-        result = await asyncio.wait_for(_harvest(client, hints), time_cap or HARVEST_TIME_CAP)
-    except asyncio.TimeoutError:
+        async with time_limit(time_cap or HARVEST_TIME_CAP):
+            result = await _harvest(client, hints)
+    except TimeoutError:
         report = harvest_report.get()
         if report is not None:
             report.timed_out = True

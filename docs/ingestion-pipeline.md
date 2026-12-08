@@ -1203,11 +1203,30 @@ image changes the URL, so the cache can never serve a stale logo.
   `logo_image.normalize_logo`: decoded, at least 64 px, not a known
   placeholder, visible on white, aspect ratio within 4:1, trimmed, padded to a
   square, 128x128 PNG. SVGs are sanitized (no script, no external refs).
+- **LinkedIn rate limits:** LinkedIn is asked one call at a time, 1.2 s
+  apart. Its guest search refuses about every other call (429) and answers
+  the same call seconds later, so a refused call is asked again after a
+  pause (2 s, doubling); only after 5 refusals in a row is LinkedIn skipped
+  for the rest of the run. What finishes after that is not final: a
+  lower-tier pick is stored provisionally and re-checked, a miss is retried
+  after a day (doubling). The time a harvest waits its turn for LinkedIn is
+  not on its 30 s cap. `logo_harvest` in the cron-backfill response reports
+  `linkedin_calls`, `linkedin_blocks` and `linkedin_gave_up`.
+- **Job-list short links:** vanshb03's lists link every posting through
+  `go.vansh.nyc/<code>` (a 302 to the posting). The link is never a domain
+  hint (`logo_resolver.REDIRECTOR_DOMAINS`), and the harvester reads where it
+  points, so the board's logo or the employer's own site is still found.
+  Rows that stored `vansh.nyc` as their domain are re-resolved by
+  cron-backfill (`repair_list_link_domains`, 500 rows per run).
 - **Propagation:** a stored logo is written to every row of that company,
   visible or hidden, so one LinkedIn row's logo covers the 1,000 Workday rows
   of the same employer.
 - **Misses** back off 14 days per attempt, capped at 90, and never demote a
-  stored logo.
+  stored logo. Each miss is stamped with the harvest revision that recorded
+  it (`logo_cache.HARVEST_REVISION`, `miss@r2` in `company_logos.source`); a
+  miss an earlier revision recorded is due at once with a fresh backoff, so
+  bumping the revision sends a fixed harvester back to every parked employer
+  once.
 - **Where it runs:** cron-backfill Phase 3 first re-points rows of already
   stored companies (no network), then harvests companies with visible rows
   and no stored logo, busiest first: 6 at once, 45 s per company, at most
@@ -1434,13 +1453,15 @@ shard, least-recently-probed verification). A `concurrency` group
    cron-ats and the runner").
 4. `/github-sources/cron-poll`: GitHub lists.
 5. `/jobs/cron-backfill`: descriptions, locations, logos (Phase 3), twin
-   absorption, extraction-on-description-arrival, plus two bounded DB-only
+   absorption, extraction-on-description-arrival, plus three bounded DB-only
    repairs: `repair_country` (rows whose stored country contradicts their
-   location) and `legacy_smartrecruiters` (rows still on
+   location), `legacy_smartrecruiters` (rows still on
    `careers.smartrecruiters.com/<Company>/<id>`, which now redirects to the
    employer's homepage, move to the `jobs.smartrecruiters.com` posting URL, or
    hide behind the board row that already holds it; a list or LinkedIn/Indeed
-   copy holding it leaves the legacy row where it is).
+   copy holding it leaves the legacy row where it is) and
+   `list_link_domains_repaired` (rows that stored a job list's own domain,
+   `vansh.nyc`, as their employer's get the domain an insert resolves today).
 6. `/jobs/cron-freshness`: board_key adoption, stale/aggregator/terminal
    sweeps, platform liveness verification, ghost scoring.
 7. `/jobs/ingest-metrics`: logged snapshot, runs even after a failure.

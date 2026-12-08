@@ -384,6 +384,17 @@ class TestIngest:
         assert AggregatorService(db_session)._classify_and_store(job, source) is False
         assert db_session.query(ScrapedJob).count() == 0
 
+    def test_a_lists_short_link_is_not_stored_as_the_employers_domain(self, db_session):
+        """vansh's rows link through go.vansh.nyc (a 302 to the employer's
+        posting): the row is kept, but its domain is not the shortener's."""
+        source = _source(db_session)
+        job = ParsedJob(title="Software Development Co-op", company="Medpace",
+                        location="Cincinnati, OH", url="https://go.vansh.nyc/1UV?s=y")
+        assert AggregatorService(db_session)._classify_and_store(job, source) is True
+        row = db_session.query(ScrapedJob).one()
+        assert row.company_domain == "medpace.com"
+        assert "vansh" not in row.company_logo
+
     def test_internship_title_on_mixed_list(self, db_session):
         source = _source(db_session, url="https://github.com/speedyapply/2027-SWE-College-Jobs")
         job = ParsedJob(title="Software Engineering Intern - Summer 2027", company="Ramp",

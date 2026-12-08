@@ -1042,6 +1042,9 @@ class CompanyLogo(Base):
     # Normalized bytes, ~2-8 KB. Deferred: a whole-row load never pulls them
     # over the wire; only the serving endpoint selects this column.
     data = deferred(Column(LargeBinary, nullable=True))
+    # 'ok': the harvester step that found the logo ('linkedin_job',
+    # 'ats_greenhouse', 'homepage', ...). 'miss': the harvest revision that
+    # recorded it ('miss@r2', logo_cache.HARVEST_REVISION).
     source = Column(String, default="")
     source_url = Column(String, default="")
     width = Column(Integer, nullable=True)  # original decoded size
