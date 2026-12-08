@@ -20,7 +20,7 @@ import logging
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, aliased
@@ -35,6 +35,7 @@ from backend.services.listing_freshness import (
 )
 from backend.services.location_parser import fold
 from backend.services.logo_cache import logo_quality
+from backend.services.logo_resolver import REDIRECTOR_DOMAINS, _registrable_domain
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +189,22 @@ def canonical_url(url: str) -> str:
     ).rstrip("/")
 
 
+def _fold_url_case(url: str) -> str:
+    """`url` in lower case, for comparing: 'careers.acme.com/Jobs/4417' and
+    '/jobs/4417' are one posting. Except the code of a job list's short link
+    (logo_resolver.REDIRECTOR_DOMAINS), which is case-sensitive:
+    go.vansh.nyc/12A and /12a lead to two employers' postings."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url.lower()
+    if _registrable_domain((parts.hostname or "").lower()) not in REDIRECTOR_DOMAINS:
+        return url.lower()
+    return urlunsplit(
+        (parts.scheme.lower(), parts.netloc.lower(), parts.path, parts.query, parts.fragment)
+    )
+
+
 _LINKEDIN_JOB_ID_RE = re.compile(r"(\d{6,})(?!.*\d{6,})")
 
 
@@ -215,7 +232,7 @@ def posting_key(url: str) -> str:
         job_key = (query.get("jk") or query.get("vjk") or "").strip().lower()
         if job_key:
             return f"indeed:{job_key}"
-    return canonical_url(raw).lower()
+    return _fold_url_case(canonical_url(raw))
 
 
 _UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
@@ -1139,8 +1156,12 @@ def list_row_key(company: str, title_norm: str, url: str) -> tuple | None:
 
 def list_posting_keys(url: str) -> set[str]:
     """The ingest guard's keys for a list URL: its posting identity and its
-    case-folded canonical URL."""
-    return {key for key in (posting_identity(url or ""), canonical_url(url or "").lower()) if key}
+    case-folded canonical URL (_fold_url_case: a short link keeps the case
+    of its code)."""
+    return {
+        key for key in (posting_identity(url or ""), _fold_url_case(canonical_url(url or "")))
+        if key
+    }
 
 
 def hide_repeated_list_rows(db: Session) -> int:

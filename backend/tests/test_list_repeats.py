@@ -13,6 +13,7 @@ from backend.services.aggregator import AggregatorService
 from backend.services.cross_source_dedup import (
     hide_list_copies_of_board_rows,
     hide_repeated_list_rows,
+    list_posting_keys,
     list_row_key,
     normalize_title,
     release_repeated_list_rows,
@@ -163,6 +164,34 @@ class TestReleaseRepeats:
 
         assert release_repeated_list_rows(db_session) == 0
         assert (_dup(db_session, keeper), _dup(db_session, repeat)) == (board.id, board.id)
+
+
+class TestShortLinks:
+    """vanshb03's lists link every posting through go.vansh.nyc/<code>, and
+    the codes are case-sensitive: on 2026-12-08 /12A led to Architect's
+    posting and /12a to NVIDIA's, and 722 of the internship list's 2,187
+    codes had such a twin."""
+
+    A, B = "https://go.vansh.nyc/12A?s=y", "https://go.vansh.nyc/12a?s=y"
+
+    def test_codes_that_differ_by_letter_case_are_two_postings(self):
+        assert not list_posting_keys(self.A) & list_posting_keys(self.B)
+        title = normalize_title("Software Engineer Intern")
+        assert list_row_key("Acme", title, self.A) != list_row_key("Acme", title, self.B)
+
+    def test_the_host_and_the_tracking_params_still_fold(self):
+        assert list_posting_keys("https://GO.Vansh.NYC/12A?s=y&utm_source=x")             == list_posting_keys(self.A)
+
+    def test_both_postings_are_stored(self, db_session):
+        source = _source(db_session, url="https://github.com/vanshb03/Summer2027-Internships")
+        svc = AggregatorService(db_session)
+        jobs = [ParsedJob(title="Software Engineer Intern", company="Architect",
+                          location="San Francisco, CA", url=self.A),
+                ParsedJob(title="Platform Engineering Intern", company="NVIDIA",
+                          location="Santa Clara, CA", url=self.B)]
+
+        assert [svc._classify_and_store(job, source) for job in jobs] == [True, True]
+        assert sorted(row.company for row in db_session.query(ScrapedJob)) == ["Architect", "NVIDIA"]
 
 
 class TestIngestGuard:
