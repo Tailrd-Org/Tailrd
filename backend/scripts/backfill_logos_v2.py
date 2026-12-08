@@ -1,9 +1,10 @@
 """
 One-time, idempotent backfill of self-hosted company logos.
 
-Runs exactly the harvest cron-backfill Phase 3 runs (services/logo_cache.py:
-plan_harvest -> run_harvest -> apply_outcomes, the same hints), but over
-every employer instead of a 150s slice, and from a developer machine:
+Runs the harvest cron-backfill Phase 3 runs (services/logo_cache.py: the
+same work list and hints, run_harvest, apply_outcomes), but over every
+employer instead of a 150s slice, asking LinkedIn about each of them (the
+cron asks it about the first 40 of a pass), and from a developer machine:
 LinkedIn's public guest endpoints (the best source) answer a residential IP
 and are unmeasured from Vercel. Re-running it only touches employers that
 still have no stored logo, or a provisional one due for its re-check.
