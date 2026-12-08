@@ -180,7 +180,8 @@ class TestShortLinks:
         assert list_row_key("Acme", title, self.A) != list_row_key("Acme", title, self.B)
 
     def test_the_host_and_the_tracking_params_still_fold(self):
-        assert list_posting_keys("https://GO.Vansh.NYC/12A?s=y&utm_source=x")             == list_posting_keys(self.A)
+        assert (list_posting_keys("https://GO.Vansh.NYC/12A?s=y&utm_source=x")
+                == list_posting_keys(self.A))
 
     def test_both_postings_are_stored(self, db_session):
         source = _source(db_session, url="https://github.com/vanshb03/Summer2027-Internships")
