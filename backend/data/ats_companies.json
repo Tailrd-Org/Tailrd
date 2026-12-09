@@ -1832,10 +1832,15 @@
       "ats_platform": "successfactors",
       "board_slug": "bell",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=bell.ca&sz=128",
-      "enabled": false,
-      "disabled_reason": "Not on Workday (checked 2026-09-29): SAP SuccessFactors (jobs.bce.ca, career5.successfactors.eu) behind the Phenom site jobs.bell.ca; no connector for it",
-      "sector": "technology",
-      "hq_country": "US"
+      "config": {
+        "host": "jobs.bce.ca"
+      },
+      "hq_country": "CA",
+      "sector": "telecom_media",
+      "careers_url": "https://jobs.bce.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.bce.ca, was read through the adapter on 2026-12-08 and counted 106 postings. hq_country and sector corrected the same day: a Canadian employer that an older list had filed as US technology.",
+      "open_postings_at_verify": 106
     },
     {
       "company_name": "BMO",
@@ -1903,10 +1908,15 @@
       "ats_platform": "successfactors",
       "board_slug": "ey",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=ey.com&sz=128",
-      "enabled": false,
-      "disabled_reason": "Not on Workday (checked 2026-09-29): SAP SuccessFactors (careers.ey.com, career5.successfactors.eu); no connector for it",
+      "config": {
+        "host": "careers.ey.com"
+      },
+      "hq_country": "US",
       "sector": "professional_services",
-      "hq_country": "US"
+      "careers_url": "https://careers.ey.com/search/",
+      "enabled": false,
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.ey.com answered the adapter and counted 9534 postings",
+      "open_postings_at_verify": 9534
     },
     {
       "company_name": "Goldman Sachs",
@@ -2053,10 +2063,15 @@
       "ats_platform": "successfactors",
       "board_slug": "rogers",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=rogers.com&sz=128",
-      "enabled": false,
-      "disabled_reason": "Not on Workday (checked 2026-09-29): SAP SuccessFactors (jobs.rogers.com, career4.successfactors.com); no connector for it",
-      "sector": "technology",
-      "hq_country": "US"
+      "config": {
+        "host": "jobs.rogers.com"
+      },
+      "hq_country": "CA",
+      "sector": "telecom_media",
+      "careers_url": "https://jobs.rogers.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.rogers.com, was read through the adapter on 2026-12-08 and counted 192 postings. hq_country and sector corrected the same day: a Canadian employer that an older list had filed as US technology.",
+      "open_postings_at_verify": 192
     },
     {
       "company_name": "SAIC",
@@ -2083,10 +2098,15 @@
       "ats_platform": "successfactors",
       "board_slug": "scotiabank",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=scotiabank.com&sz=128",
-      "enabled": false,
-      "disabled_reason": "Not on Workday (checked 2026-09-29): SAP SuccessFactors (jobs.scotiabank.com, career17.sapsf.com); no connector for it",
-      "sector": "technology",
-      "hq_country": "US"
+      "config": {
+        "host": "jobs.scotiabank.com"
+      },
+      "hq_country": "CA",
+      "sector": "finance_banking",
+      "careers_url": "https://jobs.scotiabank.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.scotiabank.com, was read through the adapter on 2026-12-08 and counted 1339 postings. hq_country and sector corrected the same day: a Canadian employer that an older list had filed as US technology.",
+      "open_postings_at_verify": 1339
     },
     {
       "company_name": "TD Bank",
@@ -2104,10 +2124,15 @@
       "ats_platform": "successfactors",
       "board_slug": "telus",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=telus.com&sz=128",
-      "enabled": false,
-      "disabled_reason": "Not on Workday (checked 2026-09-29): SAP SuccessFactors (careers.telus.com, career17.sapsf.com); TELUS Health's Workday site is its own entry (lifeworks); no connector for it",
-      "sector": "technology",
-      "hq_country": "US"
+      "config": {
+        "host": "careers.telus.com"
+      },
+      "hq_country": "CA",
+      "sector": "telecom_media",
+      "careers_url": "https://careers.telus.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.telus.com, was read through the adapter on 2026-12-08 and counted 106 postings. hq_country and sector corrected the same day: a Canadian employer that an older list had filed as US technology.",
+      "open_postings_at_verify": 106
     },
     {
       "company_name": "Workday",
@@ -5072,7 +5097,7 @@
       "sector": "healthcare",
       "careers_url": "https://hhsc.taleo.net/careersection/1/jobsearch.ftl?lang=en",
       "enabled": false,
-      "disabled_reason": "Oracle Taleo career section; host hhsc.taleo.net; careers_url https://hhsc.taleo.net/careersection/1/jobsearch.ftl?lang=en. Two career sections (1 and 2) on hhsc.taleo.net.",
+      "disabled_reason": "Oracle Taleo career section; host hhsc.taleo.net; careers_url https://hhsc.taleo.net/careersection/1/jobsearch.ftl?lang=en. Two career sections (1 and 2) on hhsc.taleo.net. Checked 2026-12-08: this career section has no JSON job search (the older layout, which the adapter does not read).",
       "open_postings_at_verify": 0
     },
     {
@@ -5132,7 +5157,7 @@
       "sector": "healthcare",
       "careers_url": "https://albertahs.taleo.net/careersection/ahs_external_career_site/jobsearch.ftl?lang=en",
       "enabled": false,
-      "disabled_reason": "Oracle Taleo career section; host albertahs.taleo.net; careers_url https://albertahs.taleo.net/careersection/ahs_external_career_site/jobsearch.ftl?lang=en. Same albertahs.taleo.net host also serves Covenant Health. Careers URL did not load cleanly for our UA when checked (connection or decoding err",
+      "disabled_reason": "Oracle Taleo career section; host albertahs.taleo.net; careers_url https://albertahs.taleo.net/careersection/ahs_external_career_site/jobsearch.ftl?lang=en. Same albertahs.taleo.net host also serves Covenant Health. Careers URL did not load cleanly for our UA when checked (connection or decoding err Checked 2026-12-08: this career section has no JSON job search (the older layout, which the adapter does not read).",
       "open_postings_at_verify": 0
     },
     {
@@ -5144,7 +5169,7 @@
       "sector": "healthcare",
       "careers_url": "https://albertahs.taleo.net/careersection/covenant_external_career_site/jobsearch.ftl?lang=en",
       "enabled": false,
-      "disabled_reason": "Oracle Taleo career section; host albertahs.taleo.net; careers_url https://albertahs.taleo.net/careersection/covenant_external_career_site/jobsearch.ftl?lang=en. Alberta Catholic health network; shares the albertahs.taleo.net host. Careers URL did not load cleanly for our UA when checked (connection",
+      "disabled_reason": "Oracle Taleo career section; host albertahs.taleo.net; careers_url https://albertahs.taleo.net/careersection/covenant_external_career_site/jobsearch.ftl?lang=en. Alberta Catholic health network; shares the albertahs.taleo.net host. Careers URL did not load cleanly for our UA when checked (connection Checked 2026-12-08: this career section has no JSON job search (the older layout, which the adapter does not read).",
       "open_postings_at_verify": 0
     },
     {
@@ -5163,13 +5188,17 @@
       "company_name": "Bayshore HealthCare",
       "ats_platform": "taleo",
       "board_slug": "bayshore",
+      "config": {
+        "host": "bayshore.taleo.net",
+        "section": "bs_ex"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "healthcare",
       "careers_url": "https://bayshore.taleo.net/careersection/bs_ex/jobsearch.ftl?lang=en",
-      "enabled": false,
-      "disabled_reason": "Oracle Taleo career section; host bayshore.taleo.net; careers_url https://bayshore.taleo.net/careersection/bs_ex/jobsearch.ftl?lang=en. Careers page also links a UKG board at recruiting.ultipro.ca/BAY5100BYHC.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "Oracle Taleo: the career section bs_ex on bayshore.taleo.net listed 466 postings through the adapter on 2026-12-08 (it reports 595, a count that includes requisitions a visitor is not shown).",
+      "open_postings_at_verify": 466
     },
     {
       "company_name": "Ontario Shores Centre for Mental Health Sciences",
@@ -5283,25 +5312,31 @@
       "company_name": "Shared Health Manitoba",
       "ats_platform": "successfactors",
       "board_slug": "winnipeghcP",
+      "config": {
+        "host": "careers.wrha.mb.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "healthcare",
-      "careers_url": "https://career17.sapsf.com/career?company=winnipeghcP",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=winnipeghcP. Jobs2Web board at careers.wrha.mb.ca.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.wrha.mb.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.wrha.mb.ca, was read through the adapter on 2026-12-08 and counted 1699 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career?company=winnipeghcP).",
+      "open_postings_at_verify": 1699
     },
     {
       "company_name": "Canadian Blood Services",
       "ats_platform": "successfactors",
       "board_slug": "career17-cbs",
+      "config": {
+        "host": "careers.blood.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "healthcare",
-      "careers_url": "https://career17.sapsf.com/career",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career. Careers page links to career17.sapsf.com and hcm17.sapsf.com; company id not shown.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.blood.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.blood.ca, was read through the adapter on 2026-12-08 and counted 45 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career).",
+      "open_postings_at_verify": 45
     },
     {
       "company_name": "Fraser Health",
@@ -5369,13 +5404,16 @@
       "company_name": "Nova Scotia Health",
       "ats_platform": "successfactors",
       "board_slug": "novascotiahealth",
+      "config": {
+        "host": "jobs.nshealth.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "healthcare",
-      "careers_url": "https://career17.sapsf.com/career",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career. Careers page links to career17.sapsf.com and hcm17.sapsf.com; company id not shown.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.nshealth.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.nshealth.ca, was read through the adapter on 2026-12-08 and counted 272 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career).",
+      "open_postings_at_verify": 272
     },
     {
       "company_name": "Lakeridge Health",
@@ -5440,13 +5478,16 @@
       "company_name": "University of Toronto",
       "ats_platform": "successfactors",
       "board_slug": "universi05P4",
+      "config": {
+        "host": "jobs.utoronto.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "education",
-      "careers_url": "https://career17.sapsf.com/career?company=universi05P4",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=universi05P4. Jobs2Web board at jobs.utoronto.ca.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.utoronto.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.utoronto.ca, was read through the adapter on 2026-12-08 and counted 172 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career?company=universi05P4).",
+      "open_postings_at_verify": 172
     },
     {
       "company_name": "Victoria University in the University of Toronto",
@@ -5476,13 +5517,16 @@
       "company_name": "Wilfrid Laurier University",
       "ats_platform": "successfactors",
       "board_slug": "wilfridlau",
+      "config": {
+        "host": "careers.wlu.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "education",
-      "careers_url": "https://career47.sapsf.com/career?company=wilfridlau",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career47.sapsf.com; careers_url https://career47.sapsf.com/career?company=wilfridlau.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.wlu.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.wlu.ca, was read through the adapter on 2026-12-08 and counted 14 postings. The entry named only SAP's back end before (https://career47.sapsf.com/career?company=wilfridlau).",
+      "open_postings_at_verify": 14
     },
     {
       "company_name": "Trinity Western University",
@@ -5644,25 +5688,31 @@
       "company_name": "Capital Regional District",
       "ats_platform": "successfactors",
       "board_slug": "capitalreg",
+      "config": {
+        "host": "jobs.crd.bc.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
-      "careers_url": "https://career17.sapsf.com/career?company=capitalreg",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=capitalreg.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.crd.bc.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.crd.bc.ca, was read through the adapter on 2026-12-08 and counted 28 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career?company=capitalreg).",
+      "open_postings_at_verify": 28
     },
     {
       "company_name": "City of Saskatoon",
       "ats_platform": "successfactors",
       "board_slug": "cityofsask",
+      "config": {
+        "host": "careers.saskatoon.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
-      "careers_url": "https://career17.sapsf.com/career?company=cityofsask",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=cityofsask. Jobs2Web board at careers.saskatoon.ca.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.saskatoon.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.saskatoon.ca, was read through the adapter on 2026-12-08 and counted 30 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career?company=cityofsask).",
+      "open_postings_at_verify": 30
     },
     {
       "company_name": "Toronto Parking Authority",
@@ -5749,24 +5799,31 @@
       "company_name": "IESO",
       "ats_platform": "successfactors",
       "board_slug": "ieso",
+      "config": {
+        "host": "careers.ieso.ca"
+      },
       "hq_country": "CA",
+      "country": "CA",
       "sector": "energy_utilities",
-      "careers_url": "https://careers.ieso.ca/go/Student-and-Recent-Graduates/9915400/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host careers.ieso.ca; careers_url https://careers.ieso.ca/go/Student-and-Recent-Graduates/9915400/. Independent Electricity System Operator.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.ieso.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.ieso.ca, was read through the adapter on 2026-12-08 and counted 8 postings. country CA set the same day: its listing names no place, and it hires in Ontario only.",
+      "open_postings_at_verify": 8
     },
     {
       "company_name": "BC Lottery Corporation",
       "ats_platform": "successfactors",
       "board_slug": "BCLC",
+      "config": {
+        "host": "careers.bclc.com"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
-      "careers_url": "https://career17.sapsf.com/career?company=BCLC",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=BCLC.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.bclc.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.bclc.com, was read through the adapter on 2026-12-08 and counted 9 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career?company=BCLC).",
+      "open_postings_at_verify": 9
     },
     {
       "company_name": "Alberta Gaming, Liquor and Cannabis Commission",
@@ -5777,30 +5834,36 @@
       "sector": "government",
       "careers_url": "https://careers.aglc.ca/go/View-All-Jobs/2691117/",
       "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host careers.aglc.ca; careers_url https://careers.aglc.ca/go/View-All-Jobs/2691117/.",
+      "disabled_reason": "SAP SuccessFactors career site; host careers.aglc.ca; careers_url https://careers.aglc.ca/go/View-All-Jobs/2691117/. Checked 2026-12-08: careers.aglc.ca is its Recruiting Marketing site and listed no open postings that day, so it was not verified.",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "SaskTel",
       "ats_platform": "successfactors",
       "board_slug": "saskatch01",
+      "config": {
+        "host": "jobs.sasktel.com"
+      },
       "hq_country": "CA",
       "sector": "telecom_media",
-      "careers_url": "https://career17.sapsf.com/career?company=saskatch01",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=saskatch01. Jobs2Web board at jobs.sasktel.com.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.sasktel.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.sasktel.com, was read through the adapter on 2026-12-08 and counted 18 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career?company=saskatch01).",
+      "open_postings_at_verify": 18
     },
     {
       "company_name": "Hydro One",
       "ats_platform": "successfactors",
       "board_slug": "28745P",
+      "config": {
+        "host": "jobs.hydroone.com"
+      },
       "hq_country": "CA",
       "sector": "energy_utilities",
-      "careers_url": "https://career47.sapsf.com/career?company=28745P",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career47.sapsf.com; careers_url https://career47.sapsf.com/career?company=28745P.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.hydroone.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.hydroone.com, was read through the adapter on 2026-12-08 and counted 19 postings. The entry named only SAP's back end before (https://career47.sapsf.com/career?company=28745P).",
+      "open_postings_at_verify": 19
     },
     {
       "company_name": "Canada Mortgage and Housing Corporation",
@@ -5811,19 +5874,22 @@
       "sector": "government",
       "careers_url": "https://career17.sapsf.com/career?company=cmhcschl",
       "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=cmhcschl. Jobs2Web board at careers.cmhc-schl.gc.ca.",
+      "disabled_reason": "Duplicate of successfactors:careers.cmhc-schl.gc.ca: both entries are CMHC's one Recruiting Marketing site, careers.cmhc-schl.gc.ca (checked 2026-12-08). SAP back end: https://career17.sapsf.com/career?company=cmhcschl.",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "FortisBC",
       "ats_platform": "successfactors",
       "board_slug": "fortisbcho",
+      "config": {
+        "host": "careers.fortisbc.com"
+      },
       "hq_country": "CA",
       "sector": "energy_utilities",
-      "careers_url": "https://career17.sapsf.com/career?company=fortisbcho",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=fortisbcho.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.fortisbc.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.fortisbc.com, was read through the adapter on 2026-12-08 and counted 73 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career?company=fortisbcho).",
+      "open_postings_at_verify": 73
     },
     {
       "company_name": "Plan International Canada",
@@ -5940,12 +6006,15 @@
       "company_name": "Dentons Canada",
       "ats_platform": "successfactors",
       "board_slug": "dentons",
+      "config": {
+        "host": "careers.dentons.com"
+      },
       "hq_country": "CA",
       "sector": "legal",
-      "careers_url": "https://careers.dentons.com",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host careers.dentons.com; careers_url https://careers.dentons.com. Careers page links to career2.successfactors.eu / performancemanager.successfactors.eu.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.dentons.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.dentons.com, was read through the adapter on 2026-12-08 and counted 7 postings.",
+      "open_postings_at_verify": 7
     },
     {
       "company_name": "Davies Ward Phillips & Vineberg",
@@ -6320,13 +6389,17 @@
       "company_name": "City of Edmonton",
       "ats_platform": "taleo",
       "board_slug": "edmonton-1",
+      "config": {
+        "host": "edmonton.taleo.net",
+        "section": "1"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
       "careers_url": "https://edmonton.taleo.net/careersection/1/jobsearch.ftl",
-      "enabled": false,
-      "disabled_reason": "Oracle Taleo career section; host edmonton.taleo.net; careers_url https://edmonton.taleo.net/careersection/1/jobsearch.ftl. Civic portal recruitment.edmonton.ca also in use.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "Oracle Taleo: the career section 1 on edmonton.taleo.net listed 59 postings through the adapter on 2026-12-08 (it reports 71, a count that includes requisitions a visitor is not shown).",
+      "open_postings_at_verify": 59
     },
     {
       "company_name": "BC Securities Commission",
@@ -6718,30 +6791,36 @@
       "sector": "energy_utilities",
       "careers_url": "https://career17.sapsf.com/career?company=HYDROQUEBEC",
       "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=HYDROQUEBEC. Seen in public ATS company list; careers page verified at build time.",
+      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=HYDROQUEBEC. Seen in public ATS company list; careers page verified at build time. Checked 2026-12-08: no site answered at emplois.hydroquebec.com or jobs.hydroquebec.com.",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "VIA Rail Canada",
       "ats_platform": "successfactors",
       "board_slug": "viarailcan",
+      "config": {
+        "host": "careers.viarail.ca"
+      },
       "hq_country": "CA",
       "sector": "transportation_logistics",
-      "careers_url": "https://career17.sapsf.com/career?company=viarailcan",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=viarailcan. Seen in public ATS company list; careers page verified at build time.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.viarail.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.viarail.ca, was read through the adapter on 2026-12-08 and counted 7 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career?company=viarailcan).",
+      "open_postings_at_verify": 7
     },
     {
       "company_name": "Toronto Hydro",
       "ats_platform": "successfactors",
       "board_slug": "C0009109522P",
+      "config": {
+        "host": "jobs.torontohydro.com"
+      },
       "hq_country": "CA",
       "sector": "energy_utilities",
-      "careers_url": "https://career17.sapsf.com/career?company=C0009109522P",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=C0009109522P. Seen in public ATS company list; careers page verified at build time.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.torontohydro.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.torontohydro.com, was read through the adapter on 2026-12-08 and counted 21 postings. The entry named only SAP's back end before (https://career17.sapsf.com/career?company=C0009109522P).",
+      "open_postings_at_verify": 21
     },
     {
       "company_name": "Algoma University",
@@ -7325,34 +7404,44 @@
       "company_name": "Bank of Canada",
       "ats_platform": "successfactors",
       "board_slug": "careers.bankofcanada.ca",
+      "config": {
+        "host": "careers.bankofcanada.ca"
+      },
       "hq_country": "CA",
       "sector": "finance_banking",
-      "careers_url": "https://careers.bankofcanada.ca/go/All-Job-Opportunities/2400817/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.bankofcanada.ca; careers_url https://careers.bankofcanada.ca/go/All-Job-Opportunities/2400817/.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.bankofcanada.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.bankofcanada.ca, was read through the adapter on 2026-12-08 and counted 17 postings.",
+      "open_postings_at_verify": 17
     },
     {
       "company_name": "BC Transit",
       "ats_platform": "successfactors",
       "board_slug": "jobs.bctransit.com",
+      "config": {
+        "host": "jobs.bctransit.com"
+      },
       "hq_country": "CA",
+      "country": "CA",
       "sector": "transportation_logistics",
       "careers_url": "https://jobs.bctransit.com/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobs.bctransit.com; careers_url https://jobs.bctransit.com/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.bctransit.com, was read through the adapter on 2026-12-08 and counted 1 postings. country CA set the same day: its listing names no place, and it hires in British Columbia only.",
+      "open_postings_at_verify": 1
     },
     {
       "company_name": "Canada Post",
       "ats_platform": "successfactors",
       "board_slug": "jobs.canadapost.ca",
+      "config": {
+        "host": "jobs.canadapost.ca"
+      },
       "hq_country": "CA",
       "sector": "transportation_logistics",
-      "careers_url": "https://jobs.canadapost.ca/go/Canada-Post-All-Current-Opportunities/2319117/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobs.canadapost.ca; careers_url https://jobs.canadapost.ca/go/Canada-Post-All-Current-Opportunities/2319117/.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.canadapost.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.canadapost.ca, was read through the adapter on 2026-12-08 and counted 516 postings.",
+      "open_postings_at_verify": 516
     },
     {
       "company_name": "City of Brampton",
@@ -7363,7 +7452,7 @@
       "sector": "government",
       "careers_url": "https://careers.brampton.ca/search/",
       "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.brampton.ca; careers_url https://careers.brampton.ca/search/.",
+      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.brampton.ca; careers_url https://careers.brampton.ca/search/. Checked 2026-12-08: careers.brampton.ca is a Recruiting Marketing site whose /search/ page showed no result list, so the adapter cannot list it.",
       "open_postings_at_verify": 0
     },
     {
@@ -7375,173 +7464,215 @@
       "sector": "government",
       "careers_url": "https://jobs.kitchener.ca/search/",
       "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobs.kitchener.ca; careers_url https://jobs.kitchener.ca/search/.",
+      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobs.kitchener.ca; careers_url https://jobs.kitchener.ca/search/. Checked 2026-12-08: jobs.kitchener.ca is a Recruiting Marketing site whose /search/ page showed no result list, so the adapter cannot list it.",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "City of London",
       "ats_platform": "successfactors",
       "board_slug": "careers.london.ca",
+      "config": {
+        "host": "careers.london.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
       "careers_url": "https://careers.london.ca/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.london.ca; careers_url https://careers.london.ca/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.london.ca, was read through the adapter on 2026-12-08 and counted 27 postings.",
+      "open_postings_at_verify": 27
     },
     {
       "company_name": "City of Ottawa",
       "ats_platform": "successfactors",
       "board_slug": "jobs-emplois.ottawa.ca",
+      "config": {
+        "host": "jobs-emplois.ottawa.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
-      "careers_url": "https://jobs-emplois.ottawa.ca/city-jobs/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobs-emplois.ottawa.ca; careers_url https://jobs-emplois.ottawa.ca/city-jobs/search/.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs-emplois.ottawa.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs-emplois.ottawa.ca, was read through the adapter on 2026-12-08 and counted 91 postings.",
+      "open_postings_at_verify": 91
     },
     {
       "company_name": "City of Richmond Hill",
       "ats_platform": "successfactors",
       "board_slug": "jobs.richmondhill.ca",
+      "config": {
+        "host": "jobs.richmondhill.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
       "careers_url": "https://jobs.richmondhill.ca/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobs.richmondhill.ca; careers_url https://jobs.richmondhill.ca/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.richmondhill.ca, was read through the adapter on 2026-12-08 and counted 22 postings.",
+      "open_postings_at_verify": 22
     },
     {
       "company_name": "CMHC",
       "ats_platform": "successfactors",
       "board_slug": "careers.cmhc-schl.gc.ca",
+      "config": {
+        "host": "careers.cmhc-schl.gc.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
       "careers_url": "https://careers.cmhc-schl.gc.ca/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.cmhc-schl.gc.ca; careers_url https://careers.cmhc-schl.gc.ca/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.cmhc-schl.gc.ca, was read through the adapter on 2026-12-08 and counted 37 postings.",
+      "open_postings_at_verify": 37
     },
     {
       "company_name": "County of Wellington",
       "ats_platform": "successfactors",
       "board_slug": "careers.wellington.ca",
+      "config": {
+        "host": "careers.wellington.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
       "careers_url": "https://careers.wellington.ca/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.wellington.ca; careers_url https://careers.wellington.ca/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.wellington.ca, was read through the adapter on 2026-12-08 and counted 3 postings.",
+      "open_postings_at_verify": 3
     },
     {
       "company_name": "Government of Alberta",
       "ats_platform": "successfactors",
       "board_slug": "jobpostings.alberta.ca",
+      "config": {
+        "host": "jobpostings.alberta.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
-      "careers_url": "https://jobpostings.alberta.ca/go/All-Jobs-GoA/2617217/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobpostings.alberta.ca; careers_url https://jobpostings.alberta.ca/go/All-Jobs-GoA/2617217/.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobpostings.alberta.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobpostings.alberta.ca, was read through the adapter on 2026-12-08 and counted 153 postings.",
+      "open_postings_at_verify": 153
     },
     {
       "company_name": "Government of Nova Scotia",
       "ats_platform": "successfactors",
       "board_slug": "jobs.novascotia.ca",
+      "config": {
+        "host": "jobs.novascotia.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
-      "careers_url": "https://jobs.novascotia.ca/go/All-Opportunities/502817/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobs.novascotia.ca; careers_url https://jobs.novascotia.ca/go/All-Opportunities/502817/.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.novascotia.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.novascotia.ca, was read through the adapter on 2026-12-08 and counted 79 postings.",
+      "open_postings_at_verify": 79
     },
     {
       "company_name": "ICBC",
       "ats_platform": "successfactors",
       "board_slug": "careers.icbc.com",
+      "config": {
+        "host": "careers.icbc.com"
+      },
       "hq_country": "CA",
       "sector": "insurance",
-      "careers_url": "https://careers.icbc.com/go/All-Current-Job-Opportunities/2681517/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.icbc.com; careers_url https://careers.icbc.com/go/All-Current-Job-Opportunities/2681517/.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.icbc.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.icbc.com, was read through the adapter on 2026-12-08 and counted 9 postings.",
+      "open_postings_at_verify": 9
     },
     {
       "company_name": "Ontario Energy Board",
       "ats_platform": "successfactors",
       "board_slug": "careers.oeb.ca",
+      "config": {
+        "host": "careers.oeb.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
-      "careers_url": "https://careers.oeb.ca/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.oeb.ca; careers_url https://careers.oeb.ca/.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.oeb.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.oeb.ca, was read through the adapter on 2026-12-08 and counted 11 postings.",
+      "open_postings_at_verify": 11
     },
     {
       "company_name": "Region of Waterloo",
       "ats_platform": "successfactors",
       "board_slug": "careers.regionofwaterloo.ca",
+      "config": {
+        "host": "careers.regionofwaterloo.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
-      "careers_url": "https://careers.regionofwaterloo.ca/RoW/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.regionofwaterloo.ca; careers_url https://careers.regionofwaterloo.ca/RoW/search/.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.regionofwaterloo.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.regionofwaterloo.ca, was read through the adapter on 2026-12-08 and counted 21 postings.",
+      "open_postings_at_verify": 21
     },
     {
       "company_name": "Regional Municipality of Wood Buffalo",
       "ats_platform": "successfactors",
       "board_slug": "jobs.rmwb.ca",
+      "config": {
+        "host": "jobs.rmwb.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
       "careers_url": "https://jobs.rmwb.ca/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobs.rmwb.ca; careers_url https://jobs.rmwb.ca/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.rmwb.ca, was read through the adapter on 2026-12-08 and counted 27 postings.",
+      "open_postings_at_verify": 27
     },
     {
       "company_name": "SaskPower",
       "ats_platform": "successfactors",
       "board_slug": "jobs.saskpower.com",
+      "config": {
+        "host": "jobs.saskpower.com"
+      },
       "hq_country": "CA",
       "sector": "energy_utilities",
-      "careers_url": "https://jobs.saskpower.com/search/?q",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host jobs.saskpower.com; careers_url https://jobs.saskpower.com/search/?q.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.saskpower.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.saskpower.com, was read through the adapter on 2026-12-08 and counted 20 postings.",
+      "open_postings_at_verify": 20
     },
     {
       "company_name": "University of Guelph",
       "ats_platform": "successfactors",
       "board_slug": "careers.uoguelph.ca",
+      "config": {
+        "host": "careers.uoguelph.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "education",
       "careers_url": "https://careers.uoguelph.ca/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host careers.uoguelph.ca; careers_url https://careers.uoguelph.ca/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.uoguelph.ca, was read through the adapter on 2026-12-08 and counted 52 postings.",
+      "open_postings_at_verify": 52
     },
     {
       "company_name": "VIA TGF Inc.",
       "ats_platform": "successfactors",
       "board_slug": "carrieres-careers.altotrain.ca",
+      "config": {
+        "host": "carrieres-careers.altotrain.ca"
+      },
       "hq_country": "CA",
       "sector": "transportation_logistics",
       "careers_url": "https://carrieres-careers.altotrain.ca/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site builder (Jobs2Web style, /search/ pages); host carrieres-careers.altotrain.ca; careers_url https://carrieres-careers.altotrain.ca/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, carrieres-careers.altotrain.ca, was read through the adapter on 2026-12-08 and counted 32 postings.",
+      "open_postings_at_verify": 32
     },
     {
       "company_name": "Cambrian College",
@@ -7869,37 +8000,46 @@
       "company_name": "City of Toronto",
       "ats_platform": "successfactors",
       "board_slug": "jobs.toronto.ca",
+      "config": {
+        "host": "jobs.toronto.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
-      "careers_url": "https://jobs.toronto.ca/jobsatcity/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host jobs.toronto.ca; careers_url https://jobs.toronto.ca/jobsatcity/search/.",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.toronto.ca/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.toronto.ca, was read through the adapter on 2026-12-08 and counted 45 postings.",
+      "open_postings_at_verify": 45
     },
     {
       "company_name": "Halton Region",
       "ats_platform": "successfactors",
       "board_slug": "careers.halton.ca",
+      "config": {
+        "host": "careers.halton.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
       "careers_url": "https://careers.halton.ca/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host careers.halton.ca; careers_url https://careers.halton.ca/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.halton.ca, was read through the adapter on 2026-12-08 and counted 13 postings.",
+      "open_postings_at_verify": 13
     },
     {
       "company_name": "City of Mississauga",
       "ats_platform": "successfactors",
       "board_slug": "jobs.mississauga.ca",
+      "config": {
+        "host": "jobs.mississauga.ca"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
       "careers_url": "https://jobs.mississauga.ca/search/",
-      "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host jobs.mississauga.ca; careers_url https://jobs.mississauga.ca/search/.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.mississauga.ca, was read through the adapter on 2026-12-08 and counted 5 postings.",
+      "open_postings_at_verify": 5
     },
     {
       "company_name": "TTC",
@@ -7909,7 +8049,7 @@
       "sector": "transportation_logistics",
       "careers_url": "https://career17.sapsf.com/career?company=TTCPRODUCTION&career_ns=job_listing_summary&navBarLevel=JOB_SEARCH",
       "enabled": false,
-      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=TTCPRODUCTION&career_ns=job_listing_summary&navBarLevel=JOB_SEARCH.",
+      "disabled_reason": "SAP SuccessFactors career site; host career17.sapsf.com; careers_url https://career17.sapsf.com/career?company=TTCPRODUCTION&career_ns=job_listing_summary&navBarLevel=JOB_SEARCH. Checked 2026-12-08: no site answered at jobs.ttc.ca or careers.ttc.ca.",
       "open_postings_at_verify": 0
     },
     {
@@ -7988,25 +8128,33 @@
       "company_name": "Edmonton Public Library",
       "ats_platform": "taleo",
       "board_slug": "edmonton-epl-ext",
+      "config": {
+        "host": "edmonton.taleo.net",
+        "section": "epl-ext"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "government",
       "careers_url": "https://edmonton.taleo.net/careersection/epl-ext/jobsearch.ftl",
-      "enabled": false,
-      "disabled_reason": "Oracle Taleo career section; host edmonton.taleo.net; careers_url https://edmonton.taleo.net/careersection/epl-ext/jobsearch.ftl.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "Oracle Taleo: the career section epl-ext on edmonton.taleo.net listed 4 postings through the adapter on 2026-12-08 (it reports 4, a count that includes requisitions a visitor is not shown).",
+      "open_postings_at_verify": 4
     },
     {
       "company_name": "Humber College",
       "ats_platform": "taleo",
       "board_slug": "humber",
+      "config": {
+        "host": "humber.taleo.net",
+        "section": "hbr_ex"
+      },
       "hq_country": "CA",
       "country": "CA",
       "sector": "education",
       "careers_url": "https://humber.taleo.net/careersection/hbr_ex/jobsearch.ftl?lang=en",
-      "enabled": false,
-      "disabled_reason": "Oracle Taleo career section; host humber.taleo.net; careers_url https://humber.taleo.net/careersection/hbr_ex/jobsearch.ftl?lang=en.",
-      "open_postings_at_verify": 0
+      "enabled": true,
+      "notes": "Oracle Taleo: the career section hbr_ex on humber.taleo.net listed 14 postings through the adapter on 2026-12-08 (it reports 16, a count that includes requisitions a visitor is not shown).",
+      "open_postings_at_verify": 14
     },
     {
       "company_name": "Niagara College",
@@ -10217,17 +10365,21 @@
       "sector": "retail_consumer",
       "careers_url": "https://www.metro.ca/careers",
       "enabled": false,
-      "disabled_reason": "metro.ca/careers page references SAP SuccessFactors (career17.sapsf.com)."
+      "disabled_reason": "metro.ca/careers page references SAP SuccessFactors (career17.sapsf.com). Checked 2026-12-08: www.metro.ca and metro.ca have no Recruiting Marketing job search (/search/ answered 404); no site answered at jobs.metro.ca or emplois.metro.ca."
     },
     {
       "company_name": "Dollarama",
       "ats_platform": "successfactors",
       "board_slug": "dollarama",
+      "config": {
+        "host": "jobs.dollarama.com"
+      },
       "hq_country": "CA",
       "sector": "retail_consumer",
-      "careers_url": "https://jobs.dollarama.com",
-      "enabled": false,
-      "disabled_reason": "jobs.dollarama.com page references SAP SuccessFactors (career17.sapsf.com, hcm17.sapsf.com)."
+      "careers_url": "https://jobs.dollarama.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.dollarama.com, was read through the adapter on 2026-12-08 and counted 27 postings.",
+      "open_postings_at_verify": 27
     },
     {
       "company_name": "Canadian National Railway",
@@ -10237,27 +10389,35 @@
       "sector": "transportation_logistics",
       "careers_url": "https://www.cn.ca/en/careers/",
       "enabled": false,
-      "disabled_reason": "cn.ca/careers page references SAP SuccessFactors (career17.sapsf.com)."
+      "disabled_reason": "cn.ca/careers page references SAP SuccessFactors (career17.sapsf.com). Checked 2026-12-08: www.cn.ca and jobs.cn.ca each answered the crawler's first request with 429, so the board stays off."
     },
     {
       "company_name": "Aecon",
       "ats_platform": "successfactors",
       "board_slug": "aecon",
+      "config": {
+        "host": "jobs.aecon.com"
+      },
       "hq_country": "CA",
       "sector": "engineering_construction",
-      "careers_url": "https://aecon.com/careers",
-      "enabled": false,
-      "disabled_reason": "aecon.com/careers page references SAP SuccessFactors (career17.sapsf.com)."
+      "careers_url": "https://jobs.aecon.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.aecon.com, was read through the adapter on 2026-12-08 and counted 647 postings.",
+      "open_postings_at_verify": 647
     },
     {
       "company_name": "Apotex",
       "ats_platform": "successfactors",
       "board_slug": "apotex",
+      "config": {
+        "host": "careers.apotex.com"
+      },
       "hq_country": "CA",
       "sector": "pharma_biotech",
-      "careers_url": "https://careers.apotex.com",
-      "enabled": false,
-      "disabled_reason": "careers.apotex.com page references SAP SuccessFactors (career17.sapsf.com)."
+      "careers_url": "https://careers.apotex.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.apotex.com, was read through the adapter on 2026-12-08 and counted 62 postings.",
+      "open_postings_at_verify": 62
     },
     {
       "company_name": "Ontario Power Generation",
@@ -10267,37 +10427,49 @@
       "sector": "energy_utilities",
       "careers_url": "https://jobs.opg.com",
       "enabled": false,
-      "disabled_reason": "jobs.opg.com page references SAP SuccessFactors (career17.sapsf.com)."
+      "disabled_reason": "jobs.opg.com page references SAP SuccessFactors (career17.sapsf.com). Checked 2026-12-08: jobs.opg.com is a Recruiting Marketing site whose /search/ page showed no result list, so the adapter cannot list it."
     },
     {
       "company_name": "Hatch",
       "ats_platform": "successfactors",
       "board_slug": "hatch",
+      "config": {
+        "host": "jobs.hatch.com"
+      },
       "hq_country": "CA",
       "sector": "engineering_construction",
-      "careers_url": "https://www.hatch.com/Careers",
-      "enabled": false,
-      "disabled_reason": "Careers page references SAP SuccessFactors (career4.successfactors.com)."
+      "careers_url": "https://jobs.hatch.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.hatch.com, was read through the adapter on 2026-12-08 and counted 746 postings.",
+      "open_postings_at_verify": 746
     },
     {
       "company_name": "PCL Construction",
       "ats_platform": "successfactors",
       "board_slug": "pcl",
+      "config": {
+        "host": "careers.pcl.com"
+      },
       "hq_country": "CA",
       "sector": "engineering_construction",
-      "careers_url": "https://careers.pcl.com",
-      "enabled": false,
-      "disabled_reason": "careers.pcl.com page references SAP SuccessFactors (career4.successfactors.com)."
+      "careers_url": "https://careers.pcl.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.pcl.com, was read through the adapter on 2026-12-08 and counted 403 postings.",
+      "open_postings_at_verify": 403
     },
     {
       "company_name": "Purolator",
       "ats_platform": "successfactors",
       "board_slug": "purolator",
+      "config": {
+        "host": "careers.purolator.com"
+      },
       "hq_country": "CA",
       "sector": "transportation_logistics",
-      "careers_url": "https://www.purolator.com/careers",
-      "enabled": false,
-      "disabled_reason": "Careers page references SAP SuccessFactors (career4.successfactors.com)."
+      "careers_url": "https://careers.purolator.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.purolator.com, was read through the adapter on 2026-12-08 and counted 57 postings. robots.txt on www.purolator.com bars the crawler; the careers site's does not.",
+      "open_postings_at_verify": 57
     },
     {
       "company_name": "Bombardier",
@@ -10307,17 +10479,21 @@
       "sector": "manufacturing",
       "careers_url": "https://bombardier.com/en/careers",
       "enabled": false,
-      "disabled_reason": "Careers page references SAP SuccessFactors EU (career5.successfactors.eu)."
+      "disabled_reason": "Careers page references SAP SuccessFactors EU (career5.successfactors.eu). Checked 2026-12-08: bombardier.com, jobs.bombardier.com and careers.bombardier.com did not answer with a Recruiting Marketing job search."
     },
     {
       "company_name": "Canada Life",
       "ats_platform": "successfactors",
       "board_slug": "canadalife",
+      "config": {
+        "host": "jobs.canadalife.com"
+      },
       "hq_country": "CA",
       "sector": "insurance",
-      "careers_url": "https://www.canadalife.com/about-us/careers.html",
-      "enabled": false,
-      "disabled_reason": "Careers page references SAP SuccessFactors EU (career5.successfactors.eu)."
+      "careers_url": "https://jobs.canadalife.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.canadalife.com, was read through the adapter on 2026-12-08 and counted 79 postings.",
+      "open_postings_at_verify": 79
     },
     {
       "company_name": "WestJet",
@@ -15263,13 +15439,16 @@
       "company_name": "Duke University",
       "ats_platform": "successfactors",
       "board_slug": "duke",
+      "config": {
+        "host": "careers.duke.edu"
+      },
       "hq_country": "US",
       "country": "US",
       "sector": "education",
-      "careers_url": "https://careers.duke.edu/",
-      "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on careers.duke.edu host=career4.successfactors.com",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.duke.edu/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.duke.edu, was read through the adapter on 2026-12-08 and counted 1025 postings.",
+      "open_postings_at_verify": 1025
     },
     {
       "company_name": "Kansas State University",
@@ -15316,7 +15495,7 @@
       "sector": "education",
       "careers_url": "https://careers.purdue.edu/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on careers.purdue.edu host=career8.successfactors.com",
+      "disabled_reason": "SuccessFactors host seen on careers.purdue.edu host=career8.successfactors.com Checked 2026-12-08: careers.purdue.edu is a Recruiting Marketing site whose /search/ page showed no result list, so the adapter cannot list it.",
       "open_postings_at_verify": 0
     },
     {
@@ -15385,7 +15564,7 @@
       "sector": "education",
       "careers_url": "https://jobs.uc.edu/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on jobs.uc.edu host=career8.successfactors.com",
+      "disabled_reason": "SuccessFactors host seen on jobs.uc.edu host=career8.successfactors.com Checked 2026-12-08: jobs.uc.edu is a Recruiting Marketing site whose /search/ page showed no result list, so the adapter cannot list it.",
       "open_postings_at_verify": 0
     },
     {
@@ -15518,7 +15697,7 @@
       "sector": "energy_utilities",
       "careers_url": "https://www.edisoncareers.com",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on edisoncareers.com host=career8.successfactors.com",
+      "disabled_reason": "SuccessFactors host seen on edisoncareers.com host=career8.successfactors.com Checked 2026-12-08: www.edisoncareers.com did not answer with a Recruiting Marketing job search.",
       "open_postings_at_verify": 0
     },
     {
@@ -15540,7 +15719,7 @@
       "sector": "energy_utilities",
       "careers_url": "https://www.nrg.com/en/about/careers",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on the careers page host=career4.successfactors.com",
+      "disabled_reason": "SuccessFactors host seen on the careers page host=career4.successfactors.com Checked 2026-12-08: www.nrg.com did not answer with a Recruiting Marketing job search.",
       "open_postings_at_verify": 0
     },
     {
@@ -15561,23 +15740,29 @@
       "company_name": "Spire",
       "ats_platform": "successfactors",
       "board_slug": "spire",
+      "config": {
+        "host": "jobs.spireenergy.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://jobs.spireenergy.com/",
+      "careers_url": "https://jobs.spireenergy.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on jobs.spireenergy.com host=career4.successfactors.com",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.spireenergy.com answered the adapter and counted 38 postings",
+      "open_postings_at_verify": 38
     },
     {
       "company_name": "Tampa Electric",
       "ats_platform": "successfactors",
       "board_slug": "tampaelectric",
+      "config": {
+        "host": "jobs.tecoenergy.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://jobs.tecoenergy.com/tampa_electric_company/",
+      "careers_url": "https://jobs.tecoenergy.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on jobs.tecoenergy.com host=career4.successfactors.com",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.tecoenergy.com answered the adapter and counted 80 postings",
+      "open_postings_at_verify": 80
     },
     {
       "company_name": "Austin Industries",
@@ -16158,13 +16343,16 @@
       "company_name": "State of Florida",
       "ats_platform": "successfactors",
       "board_slug": "myflorida",
+      "config": {
+        "host": "jobs.myflorida.com"
+      },
       "hq_country": "US",
       "country": "US",
       "sector": "government",
-      "careers_url": "https://jobs.myflorida.com/",
-      "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on jobs.myflorida.com (People First) host=career4.successfactors.com",
-      "open_postings_at_verify": 0
+      "careers_url": "https://jobs.myflorida.com/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, jobs.myflorida.com, was read through the adapter on 2026-12-08 and counted 959 postings.",
+      "open_postings_at_verify": 959
     },
     {
       "company_name": "State of Hawaii",
@@ -16278,13 +16466,16 @@
       "company_name": "State of Vermont",
       "ats_platform": "successfactors",
       "board_slug": "vermont",
+      "config": {
+        "host": "careers.vermont.gov"
+      },
       "hq_country": "US",
       "country": "US",
       "sector": "government",
-      "careers_url": "https://careers.vermont.gov/",
-      "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on careers.vermont.gov host=career4.successfactors.com",
-      "open_postings_at_verify": 0
+      "careers_url": "https://careers.vermont.gov/search/",
+      "enabled": true,
+      "notes": "SAP SuccessFactors: the employer's own Recruiting Marketing site, careers.vermont.gov, was read through the adapter on 2026-12-08 and counted 173 postings.",
+      "open_postings_at_verify": 173
     },
     {
       "company_name": "State of Washington",
@@ -16436,7 +16627,7 @@
       "sector": "healthcare",
       "careers_url": "https://careers.hoag.org/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on careers.hoag.org host=career4.successfactors.com",
+      "disabled_reason": "SuccessFactors host seen on careers.hoag.org host=career4.successfactors.com Checked 2026-12-08: careers.hoag.org did not answer with a Recruiting Marketing job search.",
       "open_postings_at_verify": 0
     },
     {
@@ -16460,7 +16651,7 @@
       "sector": "healthcare",
       "careers_url": "https://jobs.hopkinsmedicine.org/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host seen on jobs.hopkinsmedicine.org host=career4.successfactors.com",
+      "disabled_reason": "SuccessFactors host seen on jobs.hopkinsmedicine.org host=career4.successfactors.com Checked 2026-12-08: jobs.hopkinsmedicine.org has no Recruiting Marketing job search (/search/ answered 404).",
       "open_postings_at_verify": 0
     },
     {
@@ -26757,23 +26948,29 @@
       "company_name": "Aflac",
       "ats_platform": "successfactors",
       "board_slug": "aflac",
+      "config": {
+        "host": "careers.aflac.com"
+      },
       "hq_country": "US",
       "sector": "insurance",
-      "careers_url": "https://careers.aflac.com",
+      "careers_url": "https://careers.aflac.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.aflac.com answered the adapter and counted 43 postings",
+      "open_postings_at_verify": 43
     },
     {
       "company_name": "AGCO",
       "ats_platform": "successfactors",
       "board_slug": "agco",
+      "config": {
+        "host": "careers.agcocorp.com"
+      },
       "hq_country": "US",
       "sector": "manufacturing",
-      "careers_url": "https://careers.agcocorp.com",
+      "careers_url": "https://careers.agcocorp.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.agcocorp.com answered the adapter and counted 191 postings",
+      "open_postings_at_verify": 191
     },
     {
       "company_name": "Altria",
@@ -26783,7 +26980,7 @@
       "sector": "retail_consumer",
       "careers_url": "https://careers.altria.com",
       "enabled": false,
-      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured",
+      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured Checked 2026-12-08: careers.altria.com did not answer with a Recruiting Marketing job search.",
       "open_postings_at_verify": 0
     },
     {
@@ -26794,41 +26991,50 @@
       "sector": "manufacturing",
       "careers_url": "https://www.ametek.com/careers",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: www.ametek.com answered the crawler's first request with 429, so the board stays off.",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "Amtrak",
       "ats_platform": "successfactors",
       "board_slug": "amtrak",
+      "config": {
+        "host": "careers.amtrak.com"
+      },
       "hq_country": "US",
       "sector": "transportation_logistics",
-      "careers_url": "https://careers.amtrak.com",
+      "careers_url": "https://careers.amtrak.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.amtrak.com answered the adapter and counted 132 postings",
+      "open_postings_at_verify": 132
     },
     {
       "company_name": "Ball Corporation",
       "ats_platform": "successfactors",
       "board_slug": "ballcorporation",
+      "config": {
+        "host": "jobs.ball.com"
+      },
       "hq_country": "US",
       "sector": "manufacturing",
-      "careers_url": "https://jobs.ball.com",
+      "careers_url": "https://jobs.ball.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.ball.com answered the adapter and counted 229 postings",
+      "open_postings_at_verify": 229
     },
     {
       "company_name": "CenterPoint Energy",
       "ats_platform": "successfactors",
       "board_slug": "centerpointenergy",
+      "config": {
+        "host": "careers.centerpointenergy.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://careers.centerpointenergy.com",
+      "careers_url": "https://careers.centerpointenergy.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.centerpointenergy.com answered the adapter and counted 23 postings",
+      "open_postings_at_verify": 23
     },
     {
       "company_name": "CNH",
@@ -26838,7 +27044,7 @@
       "sector": "manufacturing",
       "careers_url": "https://careers.cnh.com",
       "enabled": false,
-      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured",
+      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured Checked 2026-12-08: careers.cnh.com has no Recruiting Marketing job search (/search/ answered 404).",
       "open_postings_at_verify": 0
     },
     {
@@ -26849,85 +27055,106 @@
       "sector": "retail_consumer",
       "careers_url": "https://jobs.colgate.com",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: jobs.colgate.com did not answer with a Recruiting Marketing job search.",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "Dana Incorporated",
       "ats_platform": "successfactors",
       "board_slug": "danaincorporated",
+      "config": {
+        "host": "jobs.dana.com"
+      },
       "hq_country": "US",
       "sector": "manufacturing",
-      "careers_url": "https://jobs.dana.com",
+      "careers_url": "https://jobs.dana.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.dana.com answered the adapter and counted 330 postings",
+      "open_postings_at_verify": 330
     },
     {
       "company_name": "Dominion Energy",
       "ats_platform": "successfactors",
       "board_slug": "dominionenergy",
+      "config": {
+        "host": "careers.dominionenergy.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://careers.dominionenergy.com",
+      "careers_url": "https://careers.dominionenergy.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.dominionenergy.com answered the adapter and counted 71 postings",
+      "open_postings_at_verify": 71
     },
     {
       "company_name": "DTE Energy",
       "ats_platform": "successfactors",
       "board_slug": "dteenergy",
+      "config": {
+        "host": "careers.dteenergy.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://careers.dteenergy.com",
+      "careers_url": "https://careers.dteenergy.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.dteenergy.com answered the adapter and counted 82 postings",
+      "open_postings_at_verify": 82
     },
     {
       "company_name": "Edgewell Personal Care",
       "ats_platform": "successfactors",
       "board_slug": "edgewellpersonalcare",
+      "config": {
+        "host": "careers.edgewell.com"
+      },
       "hq_country": "US",
       "sector": "retail_consumer",
-      "careers_url": "https://careers.edgewell.com",
+      "careers_url": "https://careers.edgewell.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.edgewell.com answered the adapter and counted 78 postings",
+      "open_postings_at_verify": 78
     },
     {
       "company_name": "Entergy",
       "ats_platform": "successfactors",
       "board_slug": "entergy",
+      "config": {
+        "host": "jobs.entergy.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://jobs.entergy.com",
+      "careers_url": "https://jobs.entergy.com/search/",
       "enabled": false,
-      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.entergy.com answered the adapter and counted 355 postings",
+      "open_postings_at_verify": 355
     },
     {
       "company_name": "Erie Insurance",
       "ats_platform": "successfactors",
       "board_slug": "erieinsurance",
+      "config": {
+        "host": "jobs.erieinsurance.com"
+      },
       "hq_country": "US",
       "sector": "insurance",
-      "careers_url": "https://jobs.erieinsurance.com",
+      "careers_url": "https://jobs.erieinsurance.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.erieinsurance.com answered the adapter and counted 25 postings",
+      "open_postings_at_verify": 25
     },
     {
       "company_name": "ExxonMobil",
       "ats_platform": "successfactors",
       "board_slug": "exxonmobil",
+      "config": {
+        "host": "jobs.exxonmobil.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://jobs.exxonmobil.com",
+      "careers_url": "https://jobs.exxonmobil.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.exxonmobil.com answered the adapter and counted 487 postings",
+      "open_postings_at_verify": 487
     },
     {
       "company_name": "Freeport-McMoRan",
@@ -26937,30 +27164,36 @@
       "sector": "agriculture_resources",
       "careers_url": "https://fcx.com/careers",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: robots.txt on fcx.com does not allow the crawler to read its job search.",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "GXO Logistics",
       "ats_platform": "successfactors",
       "board_slug": "gxologistics",
+      "config": {
+        "host": "jobs.gxo.com"
+      },
       "hq_country": "US",
       "sector": "transportation_logistics",
-      "careers_url": "https://jobs.gxo.com",
+      "careers_url": "https://jobs.gxo.com/search/",
       "enabled": false,
-      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.gxo.com answered the adapter and counted 1316 postings",
+      "open_postings_at_verify": 1316
     },
     {
       "company_name": "Halliburton",
       "ats_platform": "successfactors",
       "board_slug": "halliburton",
+      "config": {
+        "host": "jobs.halliburton.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://jobs.halliburton.com",
+      "careers_url": "https://jobs.halliburton.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.halliburton.com answered the adapter and counted 599 postings",
+      "open_postings_at_verify": 599
     },
     {
       "company_name": "Harley-Davidson",
@@ -26970,41 +27203,50 @@
       "sector": "manufacturing",
       "careers_url": "https://www.harley-davidson.com/us/en/about-us/careers.html",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: www.harley-davidson.com has no Recruiting Marketing job search (/search/ answered 404).",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "Hubbell",
       "ats_platform": "successfactors",
       "board_slug": "hubbell",
+      "config": {
+        "host": "careers.hubbell.com"
+      },
       "hq_country": "US",
       "sector": "manufacturing",
-      "careers_url": "https://careers.hubbell.com",
+      "careers_url": "https://careers.hubbell.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.hubbell.com answered the adapter and counted 660 postings",
+      "open_postings_at_verify": 660
     },
     {
       "company_name": "JetBlue",
       "ats_platform": "successfactors",
       "board_slug": "jetblue",
+      "config": {
+        "host": "careers.jetblue.com"
+      },
       "hq_country": "US",
       "sector": "transportation_logistics",
-      "careers_url": "https://careers.jetblue.com",
+      "careers_url": "https://careers.jetblue.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.jetblue.com answered the adapter and counted 51 postings",
+      "open_postings_at_verify": 51
     },
     {
       "company_name": "Kellanova",
       "ats_platform": "successfactors",
       "board_slug": "kellanova",
+      "config": {
+        "host": "jobs.kellanova.com"
+      },
       "hq_country": "US",
       "sector": "retail_consumer",
-      "careers_url": "https://jobs.kellanova.com",
+      "careers_url": "https://jobs.kellanova.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.kellanova.com answered the adapter and counted 91 postings",
+      "open_postings_at_verify": 91
     },
     {
       "company_name": "L3Harris",
@@ -27014,52 +27256,64 @@
       "sector": "manufacturing",
       "careers_url": "https://careers.l3harris.com/en",
       "enabled": false,
-      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured",
+      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured Checked 2026-12-08: careers.l3harris.com has no Recruiting Marketing job search (/search/ answered 404).",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "Lear",
       "ats_platform": "successfactors",
       "board_slug": "lear",
+      "config": {
+        "host": "jobs.lear.com"
+      },
       "hq_country": "US",
       "sector": "manufacturing",
-      "careers_url": "https://jobs.lear.com",
+      "careers_url": "https://jobs.lear.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career5.successfactors.eu referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.lear.com answered the adapter and counted 294 postings",
+      "open_postings_at_verify": 294
     },
     {
       "company_name": "McCormick",
       "ats_platform": "successfactors",
       "board_slug": "mccormick",
+      "config": {
+        "host": "careers.mccormick.com"
+      },
       "hq_country": "US",
       "sector": "retail_consumer",
-      "careers_url": "https://careers.mccormick.com",
+      "careers_url": "https://careers.mccormick.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.mccormick.com answered the adapter and counted 191 postings",
+      "open_postings_at_verify": 191
     },
     {
       "company_name": "McDonald's",
       "ats_platform": "successfactors",
       "board_slug": "mcdonalds",
+      "config": {
+        "host": "jobs.mcdonalds.com"
+      },
       "hq_country": "US",
       "sector": "hospitality_food",
-      "careers_url": "https://jobs.mcdonalds.com",
+      "careers_url": "https://jobs.mcdonalds.com/search/",
       "enabled": false,
-      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.mcdonalds.com answered the adapter and counted 194 postings",
+      "open_postings_at_verify": 194
     },
     {
       "company_name": "Mohawk Industries",
       "ats_platform": "successfactors",
       "board_slug": "mohawkindustries",
+      "config": {
+        "host": "careers.mohawkind.com"
+      },
       "hq_country": "US",
       "sector": "manufacturing",
-      "careers_url": "https://careers.mohawkind.com",
+      "careers_url": "https://careers.mohawkind.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.mohawkind.com answered the adapter and counted 461 postings",
+      "open_postings_at_verify": 461
     },
     {
       "company_name": "Moody's",
@@ -27069,7 +27323,7 @@
       "sector": "finance_banking",
       "careers_url": "https://careers.moodys.com/en",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: careers.moodys.com has no Recruiting Marketing job search (/search/ answered 404).",
       "open_postings_at_verify": 0
     },
     {
@@ -27080,7 +27334,7 @@
       "sector": "insurance",
       "careers_url": "https://careers.newyorklife.com/careers",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: robots.txt on careers.newyorklife.com does not allow the crawler to read its job search.",
       "open_postings_at_verify": 0
     },
     {
@@ -27091,7 +27345,7 @@
       "sector": "retail_consumer",
       "careers_url": "https://careers.newellbrands.com",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: careers.newellbrands.com has no Recruiting Marketing job search (/search/ answered 404).",
       "open_postings_at_verify": 0
     },
     {
@@ -27102,7 +27356,7 @@
       "sector": "transportation_logistics",
       "careers_url": "https://www.norfolksouthern.com",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: www.norfolksouthern.com did not answer with a Recruiting Marketing job search.",
       "open_postings_at_verify": 0
     },
     {
@@ -27113,41 +27367,50 @@
       "sector": "manufacturing",
       "careers_url": "https://nucor.com/careers/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: nucor.com has no Recruiting Marketing job search (/search/ answered 404).",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "Owens Corning",
       "ats_platform": "successfactors",
       "board_slug": "owenscorning",
+      "config": {
+        "host": "careers.owenscorning.com"
+      },
       "hq_country": "US",
       "sector": "manufacturing",
-      "careers_url": "https://careers.owenscorning.com",
+      "careers_url": "https://careers.owenscorning.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.owenscorning.com answered the adapter and counted 232 postings",
+      "open_postings_at_verify": 232
     },
     {
       "company_name": "PACCAR",
       "ats_platform": "successfactors",
       "board_slug": "paccar",
+      "config": {
+        "host": "jobs.paccar.com"
+      },
       "hq_country": "US",
       "sector": "manufacturing",
-      "careers_url": "https://jobs.paccar.com",
+      "careers_url": "https://jobs.paccar.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career5.successfactors.eu referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.paccar.com answered the adapter and counted 259 postings",
+      "open_postings_at_verify": 259
     },
     {
       "company_name": "Paramount",
       "ats_platform": "successfactors",
       "board_slug": "paramount",
+      "config": {
+        "host": "careers.paramount.com"
+      },
       "hq_country": "US",
       "sector": "telecom_media",
-      "careers_url": "https://careers.paramount.com",
+      "careers_url": "https://careers.paramount.com/search/",
       "enabled": false,
-      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.paramount.com answered the adapter and counted 173 postings",
+      "open_postings_at_verify": 173
     },
     {
       "company_name": "PG&E",
@@ -27157,30 +27420,36 @@
       "sector": "energy_utilities",
       "careers_url": "https://jobs.pge.com",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: jobs.pge.com has no Recruiting Marketing job search (/search/ answered 404).",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "Phillips 66",
       "ats_platform": "successfactors",
       "board_slug": "phillips66",
+      "config": {
+        "host": "careers.phillips66.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://careers.phillips66.com",
+      "careers_url": "https://careers.phillips66.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.phillips66.com answered the adapter and counted 57 postings",
+      "open_postings_at_verify": 57
     },
     {
       "company_name": "Qorvo",
       "ats_platform": "successfactors",
       "board_slug": "qorvo",
+      "config": {
+        "host": "careers.qorvo.com"
+      },
       "hq_country": "US",
       "sector": "technology",
-      "careers_url": "https://careers.qorvo.com",
+      "careers_url": "https://careers.qorvo.com/search/",
       "enabled": false,
-      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.qorvo.com answered the adapter and counted 8 postings",
+      "open_postings_at_verify": 8
     },
     {
       "company_name": "Skyworks Solutions",
@@ -27190,7 +27459,7 @@
       "sector": "technology",
       "careers_url": "https://careers.skyworksinc.com",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: careers.skyworksinc.com did not answer with a Recruiting Marketing job search.",
       "open_postings_at_verify": 0
     },
     {
@@ -27201,19 +27470,22 @@
       "sector": "manufacturing",
       "careers_url": "https://careers.te.com",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: careers.te.com did not answer with a Recruiting Marketing job search.",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "Teleflex",
       "ats_platform": "successfactors",
       "board_slug": "teleflex",
+      "config": {
+        "host": "careers.teleflex.com"
+      },
       "hq_country": "US",
       "sector": "pharma_biotech",
-      "careers_url": "https://careers.teleflex.com",
+      "careers_url": "https://careers.teleflex.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.teleflex.com answered the adapter and counted 177 postings",
+      "open_postings_at_verify": 177
     },
     {
       "company_name": "Tenneco",
@@ -27223,41 +27495,50 @@
       "sector": "manufacturing",
       "careers_url": "https://www.tenneco.com/careers",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: www.tenneco.com has no Recruiting Marketing job search (/search/ answered 404).",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "Teradyne",
       "ats_platform": "successfactors",
       "board_slug": "teradyne",
+      "config": {
+        "host": "jobs.teradyne.com"
+      },
       "hq_country": "US",
       "sector": "technology",
-      "careers_url": "https://jobs.teradyne.com",
+      "careers_url": "https://jobs.teradyne.com/search/",
       "enabled": false,
-      "disabled_reason": "career site loads SAP SuccessFactors Recruiting Marketing assets (rmkcdn.successfactors.com); exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.teradyne.com answered the adapter and counted 575 postings",
+      "open_postings_at_verify": 575
     },
     {
       "company_name": "The Hershey Company",
       "ats_platform": "successfactors",
       "board_slug": "thehersheycompany",
+      "config": {
+        "host": "careers.thehersheycompany.com"
+      },
       "hq_country": "US",
       "sector": "retail_consumer",
-      "careers_url": "https://careers.thehersheycompany.com/errorpage/?errortype=404",
+      "careers_url": "https://careers.thehersheycompany.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.thehersheycompany.com answered the adapter and counted 334 postings",
+      "open_postings_at_verify": 334
     },
     {
       "company_name": "Under Armour",
       "ats_platform": "successfactors",
       "board_slug": "underarmour",
+      "config": {
+        "host": "careers.underarmour.com"
+      },
       "hq_country": "US",
       "sector": "retail_consumer",
-      "careers_url": "https://careers.underarmour.com",
+      "careers_url": "https://careers.underarmour.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.underarmour.com answered the adapter and counted 598 postings",
+      "open_postings_at_verify": 598
     },
     {
       "company_name": "Union Pacific",
@@ -27267,52 +27548,64 @@
       "sector": "transportation_logistics",
       "careers_url": "https://www.up.com/careers",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
+      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured Checked 2026-12-08: www.up.com did not answer with a Recruiting Marketing job search.",
       "open_postings_at_verify": 0
     },
     {
       "company_name": "Vail Resorts",
       "ats_platform": "successfactors",
       "board_slug": "vailresorts",
+      "config": {
+        "host": "jobs.vailresortscareers.com"
+      },
       "hq_country": "US",
       "sector": "hospitality_food",
-      "careers_url": "https://jobs.vailresortscareers.com",
+      "careers_url": "https://jobs.vailresortscareers.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.vailresortscareers.com answered the adapter and counted 969 postings",
+      "open_postings_at_verify": 969
     },
     {
       "company_name": "WEC Energy Group",
       "ats_platform": "successfactors",
       "board_slug": "wecenergygroup",
+      "config": {
+        "host": "careers.wecenergygroup.com"
+      },
       "hq_country": "US",
       "sector": "energy_utilities",
-      "careers_url": "https://careers.wecenergygroup.com",
+      "careers_url": "https://careers.wecenergygroup.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career8.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.wecenergygroup.com answered the adapter and counted 34 postings",
+      "open_postings_at_verify": 34
     },
     {
       "company_name": "Wyndham Hotels & Resorts",
       "ats_platform": "successfactors",
       "board_slug": "wyndhamhotelsresorts",
+      "config": {
+        "host": "careers.wyndhamhotels.com"
+      },
       "hq_country": "US",
       "sector": "hospitality_food",
-      "careers_url": "https://careers.wyndhamhotels.com",
+      "careers_url": "https://careers.wyndhamhotels.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site careers.wyndhamhotels.com answered the adapter and counted 26 postings",
+      "open_postings_at_verify": 26
     },
     {
       "company_name": "XPO",
       "ats_platform": "successfactors",
       "board_slug": "xpo",
+      "config": {
+        "host": "jobs.xpo.com"
+      },
       "hq_country": "US",
       "sector": "transportation_logistics",
-      "careers_url": "https://jobs.xpo.com",
+      "careers_url": "https://jobs.xpo.com/search/",
       "enabled": false,
-      "disabled_reason": "SuccessFactors host career4.successfactors.com referenced by the public careers page; exact company id not captured",
-      "open_postings_at_verify": 0
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08; its Recruiting Marketing site jobs.xpo.com answered the adapter and counted 514 postings",
+      "open_postings_at_verify": 514
     },
     {
       "company_name": "AAR Corp",

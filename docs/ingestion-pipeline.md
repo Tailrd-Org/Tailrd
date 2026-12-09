@@ -347,8 +347,19 @@ and transfer"). The Oracle, iCIMS and Jibe boards were held until their
 adapters' completeness checks were fixed (DECISIONS 14) and are enabled now:
 107, 45 and 67 boards, of the 1,313 enabled in all (2026-10-26). The rest stay disabled
 with their reason: platforms with no connector (NEOGOV, Dayforce, ADP, Avature
-and others), and Taleo, SuccessFactors and some iCIMS boards the adapters
-cannot read yet. Count what is enabled with:
+and others), and the Taleo, SuccessFactors and iCIMS boards the adapters
+cannot read. Until 2026-12-08 no SuccessFactors or Taleo board was enabled,
+because no entry named a site its adapter reads: the SuccessFactors ones named
+SAP's back end or the employer's home page, and the Taleo ones kept the career
+section in `careers_url` only. Each was asked through its adapter that day.
+86 of the 121 SuccessFactors entries now carry `config.host`: 49 are enabled
+(46 Canadian employers, Duke University and the states of Florida and
+Vermont) and 37 US private-sector ones are held for the storage budget with
+the others. Four Taleo career sections are enabled (Bayshore HealthCare, City
+of Edmonton, Edmonton Public Library, Humber College). An entry that was asked
+and could not be read says why in its `disabled_reason`, with the date. That
+made 1,363 enabled entries, 1,357 of them boards a crawl reads. Count what is
+enabled with:
 
 ```bash
 python - <<'EOF'
@@ -1810,8 +1821,8 @@ with the next deployment, and no workflow sets it.
    (DECISIONS 11), and deploy. Left at 400 MB, the stop ends inserting for
    every board, internships included, within weeks.
 3. Set `CRON_ATS_V2_CATALOGUE=1` on Vercel and redeploy. `cron-ats` then
-   stores every level from every enabled board, one shard of nine a call. A
-   shard then holds 61 to 88 Workday boards where it held 15 to 18, so watch
+   stores every level from every enabled board, one shard of ten a call. A
+   shard then holds 52 to 75 Workday boards where it held 15 to 18, so watch
    `boards_blocked` in its responses (the `scrape-jobs.yml` log); if it
    appears, set `CRON_ATS_PER_ZONE=2`.
 4. Create the ingest role and the `INGEST_DATABASE_URL` secret (see
@@ -2200,7 +2211,8 @@ Unfinished or deliberately not done, as of 2026-10-26:
 
 - **Held boards.** The Oracle, iCIMS and Jibe boards were held until their
   adapters' completeness checks were fixed (DECISIONS 14) and are enabled now.
-  Taleo and SuccessFactors share the review item and have no enabled boards.
+  Taleo and SuccessFactors shared the review item and had no enabled boards
+  until 2026-12-08 (see "The registry").
 - **Neon budget.** Production plus a daily run reaches the 5 GB transfer cap of
   the free plan (see "Storage and transfer"). Production has not been touched
   by v2: no merge, no migration on `main`, no ingest role or secret. The ingest
@@ -2220,8 +2232,15 @@ Unfinished or deliberately not done, as of 2026-10-26:
   trust").
 - **Coverage gaps.** Jobvite has no public feed. Taleo covers only career
   sections with a JSON search (not Business Edition or the older layout).
-  SuccessFactors needs each employer's Recruiting Marketing host, and 121
-  registry boards wait for it. iCIMS portals that send their search to the
+  SuccessFactors needs each employer's Recruiting Marketing host: 86 of the
+  121 registry entries name one (2026-12-08). Of the other 35, one is a
+  duplicate, two answered the crawler 429 (CN, AMETEK), two bar the search in
+  robots.txt, five are sites whose `/search/` shows no result list, one listed
+  no postings that day, and the rest name a page that is no Recruiting
+  Marketing site, or none at all. A site that names no place in its rows (City
+  of Toronto, City of Ottawa, IESO, and City of Edmonton on Taleo) is stored
+  with a country and no province or city: the registry has no field for an
+  employer's one place yet. iCIMS portals that send their search to the
   employer's own site are not covered.
 - **A list that shifts while it is paged** (a posting removed between two page
   requests) is invisible to the paged adapters, unlike Oracle's changing count.
