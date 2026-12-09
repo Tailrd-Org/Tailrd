@@ -157,8 +157,12 @@ holds the employer's link when the source gives one.
 ### Platforms
 
 The five older connectors live in `ats_scraper.py`: Greenhouse, Lever and Ashby
-(public board JSON APIs), SmartRecruiters and Workday (paged; see below). Every
-other platform is an adapter:
+(public board JSON APIs), SmartRecruiters and Workday (paged; see below). A
+Greenhouse board may keep the work arrangement where the place belongs:
+Cloudflare lists "Hybrid", "In-Office" or "Distributed" as every posting's
+location, so all 540 were dropped as unplaced on 2026-12-08. When the location
+names no place, the posting's `offices` give it (North American ones first),
+provided they name one. Every other platform is an adapter:
 
 | Platform (`PLATFORM`) | Tier | What it reads | Description | `check_alive` | Registry `config` |
 |---|---|---|---|---|---|

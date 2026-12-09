@@ -902,6 +902,21 @@ def _other_na_locations(primary: str, others) -> str:
     return "; ".join(places)
 
 
+def _office_places(offices) -> str:
+    """The places a Greenhouse posting's offices name, "; "-joined with the
+    North American ones first: an office's ``location`` when it has one, else
+    its name ("Austin, US")."""
+    places: list[str] = []
+    for office in offices or []:
+        if not isinstance(office, dict):
+            continue
+        place = _text(office.get("location")) or _text(office.get("name"))
+        if place and place not in places:
+            places.append(place)
+    places.sort(key=lambda place: not names_north_american_place(place))
+    return "; ".join(places)
+
+
 def _workday_external_id(external_path: str, bullet_fields: list) -> str:
     """Prefer the req id Workday appends to the path ("…_R-12345"); fall back
     to the first bulletField (usually the same req id)."""
@@ -1090,7 +1105,16 @@ class ATSScraper:
         jobs: list[ATSJob] = []
         for job_data in data.get("jobs", []):
             title = _text(job_data.get("title"))
-            location = _text((job_data.get("location") or {}).get("name"))
+            listed = _text((job_data.get("location") or {}).get("name"))
+            location = listed
+            if region_of(listed) is None:
+                # Cloudflare's board keeps the work arrangement where the
+                # place belongs ("Hybrid", "In-Office", "Distributed") and
+                # the place in the posting's offices. Only offices that name
+                # a place replace the listing's own word.
+                places = _office_places(job_data.get("offices"))
+                if region_of(places) is not None:
+                    location = places
             job_url = job_data.get("absolute_url", "")
             updated_at = job_data.get("updated_at", "")
 
@@ -1123,7 +1147,7 @@ class ATSScraper:
                 url=job_url,
                 posted_date=posted_date,
                 department=department,
-                work_type=self._detect_work_type(location, title),
+                work_type=self._detect_work_type(f"{listed} {location}", title),
                 description=clean_html(job_data.get("content", "") or ""),
                 external_id=str(job_data.get("id") or ""),
                 salary_text=salary_text,
