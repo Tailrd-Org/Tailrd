@@ -10,9 +10,12 @@ token-boundary city filtering (location_search) and clean display strings.
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from dataclasses import asdict, dataclass
+from functools import lru_cache
+from pathlib import Path
 
 from backend.services.na_location import CA_CITIES as NA_CA_CITIES
 from backend.services.na_location import FOREIGN, FOREIGN_CODES, region_of
@@ -46,6 +49,18 @@ US_STATES: dict[str, str] = {
 
 _REGION_BY_NAME = {name.lower(): code for code, name in CA_PROVINCES.items()}
 _REGION_BY_NAME.update({name.lower(): code for code, name in US_STATES.items()})
+# What boards write for a province besides its code and its name ("Toronto,
+# ONT, Canada", "Calgary, Alta."). Read only after a city, dots dropped.
+_REGION_ABBREVIATIONS = {
+    "ont": "ON", "que": "QC", "alta": "AB", "sask": "SK", "man": "MB",
+    "nfld": "NL", "pei": "PE", "nwt": "NT",
+}
+# Region names that are also a city's: "New York, NY", "Washington, DC",
+# "Québec, QC". Before its own region the name is the city; alone
+# ("Washington, United States") it stays the region.
+_CITY_NAMED_REGIONS = {"new york", "washington", "quebec"}
+# "NY, NY": the city written as its state's code.
+_CODE_NAMED_CITIES = {"NY": "New York", "DC": "Washington", "QC": "Quebec"}
 
 # No bare "ca" key on purpose: "CA" is claimed by the region branch
 # (California) and a trailing "…, ON, CA" still lands on Canada via
@@ -54,6 +69,7 @@ _COUNTRY_ALIASES = {
     "canada": "Canada", "can": "Canada",
     "united states": "United States", "usa": "United States",
     "us": "United States", "u.s.": "United States", "u.s.a.": "United States",
+    "u.s": "United States", "u.s.a": "United States",  # a token loses its last dot
     "united states of america": "United States",
 }
 
@@ -99,14 +115,75 @@ _METRO = re.compile(
 )
 # "Calgary   8th Ave SW", a numbered street after the city is address junk.
 # The number requirement keeps "St. Louis" (no digits) intact.
+# The strip ends at the next comma: "... 47th Avenue, St. Paul, Alberta" keeps
+# its city and province.
 _STREET_SUFFIX = re.compile(
-    r"\s+\d+\w*\s+(?:ave|avenue|street|st|blvd|boulevard|rd|road|dr|drive|way|hwy|highway)\b.*$",
+    r"\s+\d+\w*\s+(?:ave|avenue|street|st|blvd|boulevard|rd|road|dr|drive|way|hwy|highway)\b[^,]*",
     re.IGNORECASE,
 )
 _NOISE_TOKENS = {
     "downtown", "hybrid", "onsite", "on-site", "flexible", "multiple locations",
     "various", "n/a", "tbd", "hq", "headquarters", "office", "locations",
+    # Words for everywhere: "Across Canada", "Nationwide, United States",
+    # "Various Locations – Phoenix, AZ".
+    "across", "nationwide", "anywhere", "various locations", "select locations", "hub",
+    "countrywide", "country-wide", "canada-wide", "wide", "north america",
+    "statewide", "state-wide", "provincewide", "province-wide", "worldwide", "global",
+    "corporate", "main",
+    # "Mars Hill, Town of, Maine".
+    "town of", "city of", "village of", "township of", "county of", "municipality of",
 }
+# A whole segment that names no place.
+_NOISE_SEGMENTS = {
+    "north america", "various locations", "multiple locations", "select locations",
+    "no office location", "no location",
+}
+# "Anywhere in Canada": what is left of a comma-less segment names nothing.
+_FILLER_WORDS = {"in", "within", "the", "of", "all", "any", "and", "&", "region"}
+# "Northern NJ", "Southern California", "Upstate New York": part of a region.
+_AREA_WORDS = {
+    "northern", "southern", "eastern", "western", "central", "north", "south", "east",
+    "west", "upstate", "downstate", "greater", "metro", "rural",
+}
+# Spellings of remote work besides the word itself.
+_REMOTE_PHRASES = {"home-based", "home based", "work from home", "telecommute", "wfh", "virtual"}
+# What ends a street name, for the city written after it ("9 Myrtle St.
+# Ridgetown"). No "place", "court" or "way": they start names too.
+_STREET_TYPES = {
+    "ave", "avenue", "street", "st", "blvd", "boulevard", "rd", "road", "dr", "drive",
+    "hwy", "highway", "pkwy", "parkway", "lane", "ln",
+}
+_DIRECTIONS = {"n", "s", "e", "w", "ne", "nw", "se", "sw", "north", "south", "east", "west"}
+# "San Francisco-HQ".
+_SITE_SUFFIX = re.compile(r"\s*-\s*(?:hq|headquarters|head office)$", re.IGNORECASE)
+# "Canada/US": countries joined by a slash with no spaces around it.
+_COUNTRY_SLASH = re.compile(
+    r"(?<![\w/-])(US|USA|Canada|CAN|United States)\s*/\s*(US|USA|Canada|CAN|United States)"
+    r"(?![\w/-])(?![^()]*\))",
+    re.IGNORECASE,
+)
+# A street address that runs onto the next line: "... 2395 Ness Avenue\n
+# Winnipeg, Manitoba" is one location, where a newline otherwise starts the
+# next of a list.
+_ADDRESS_LINE_BREAK = re.compile(r"(\d[^\n;|•]*?)\s*\n\s*(?=[^\n;|•]*,)")
+# A unit inside a building, or a postal box: never a place.
+_UNIT_TOKEN = re.compile(
+    r"^(?:suite|ste|unit|floor|fl|bldg|building|room|rm|apt|p\.?\s?o\.?\s*box|box)\b\.?\s*#?\s*\d",
+    re.IGNORECASE,
+)
+# A site, not a city: Workday tenants put the building in the location
+# ("Rhode Island Hospital", "Main Campus", "Good Samaritan Medical Ctr
+# campus"), and it filled the city filter. "College Station", "State College"
+# and "Plant City" are cities.
+_FACILITY = re.compile(
+    r"\b(?:hospital|campus|clinic|warehouse|building|headquarters|\w+\s+pavill?ion"
+    r"|(?:medical|health|med|sports|community|support|distribution|data|service|call"
+    r"|shopping|surgery|cancer|care|learning|resource|operations)\s+(?:center|centre|ctr)"
+    r"|town\s+hall|city\s+hall|community\s+college|university\s+of)\b"
+    r"|\w+\s+university$|\b(?!state\b)\w+\s+college$",
+    re.IGNORECASE,
+)
+_CITY_REGIONS_PATH = Path(__file__).resolve().parent.parent / "data" / "city_regions.json"
 # Countries with multi-word names that legitimately trail a "City, Country"
 # token; anything else multi-word ("San Francisco") is a city, not a country.
 _MULTIWORD_COUNTRIES = {
@@ -154,6 +231,131 @@ def _titleize(value: str) -> str:
     return " ".join(w.capitalize() for w in value.split(" "))
 
 
+@lru_cache(maxsize=1)
+def _city_regions() -> dict:
+    """data/city_regions.json: {"CA": {city: province}, "US": {city: state},
+    "either": the names that mean one place with no country at all}. Keys
+    are folded. "counties" maps the county a board writes where the state
+    belongs ("Manhasset, Nassau, United States") to that state."""
+    data = json.loads(_CITY_REGIONS_PATH.read_text(encoding="utf-8"))
+    return {"CA": data["CA"], "US": data["US"], "either": frozenset(data["either"]),
+            "counties": data["counties"]}
+
+
+def _plain(value: str) -> str:
+    """fold() without dots: "St. Paul" and "St Paul" are one name."""
+    return fold(value).replace(".", "")
+
+
+def _names_remote(folded: str) -> bool:
+    """ "Remote", "Remote in US", "Remote-Friendly", "Home-based"."""
+    return folded in _REMOTE_PHRASES or any(
+        word == "remote" or word.startswith("remote-") for word in folded.split(" "))
+
+
+def _region_inside(text: str) -> str:
+    """The province or state a facility is named after: "Rhode Island
+    Hospital", "HM Texas Medical Center". "" for none, and for the three
+    names a city shares (George Washington University Hospital is not in
+    Washington state)."""
+    words = [fold(word.strip(" .,")) for word in text.split(" ") if word.strip(" .,")]
+    for size in (4, 3, 2, 1):
+        for at in range(len(words) - size + 1):
+            name = " ".join(words[at:at + size])
+            if name in _REGION_BY_NAME and name not in _CITY_NAMED_REGIONS:
+                return _REGION_BY_NAME[name]
+    return ""
+
+
+def _is_city_name(value: str) -> bool:
+    """A city known by name: the parser's, the NA filter's or the gazetteer's."""
+    folded = fold(value.strip(" ."))
+    table = _city_regions()
+    return folded in _NAMED_CITIES or folded in table["CA"] or folded in table["US"]
+
+
+def _known_regions(city: str) -> set[str]:
+    """The provinces and states the gazetteer puts a city name in."""
+    table = _city_regions()
+    folded = fold(city)
+    return {table[country][folded] for country in ("CA", "US") if folded in table[country]}
+
+
+def _set_region(loc: ParsedLocation, code: str) -> None:
+    loc.region = code
+    loc.region_name = CA_PROVINCES.get(code) or US_STATES.get(code, "")
+
+
+def _infer_region(loc: ParsedLocation, country: str = "") -> None:
+    """Give a city named alone the province or state it is known for
+    (data/city_regions.json): "Toronto" is Ontario, and "Vancouver" British
+    Columbia on a Canadian row, Washington on a US one. ``country`` is the
+    caller's evidence ("US"/"CA"); the location's own country wins. A name
+    two places share with no country to tell them apart gets nothing."""
+    if loc.region or not loc.city:
+        return
+    table = _city_regions()
+    city = fold(loc.city)
+    if loc.country:
+        named = {"Canada": "CA", "United States": "US"}.get(loc.country)
+        if named is None:
+            return  # the location names another country
+    else:
+        named = country if country in ("CA", "US") else ""
+    code = table[named].get(city) if named else None
+    if not code and city in table["either"]:
+        # One place whatever the board's country: "San Francisco" on a
+        # Canadian board is still California.
+        code = table["CA"].get(city) or table["US"].get(city)
+    if code:
+        _set_region(loc, code)
+
+
+_POSTAL_TAIL = re.compile(r"\s+(?:\d{5}(?:-\d{4})?|[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d)$")
+
+
+def _read_region(token: str, after_city: bool = True) -> tuple[str, str] | None:
+    """(region code, country name or "") when a comma token names a province
+    or state: its code ("ON", "B.C."), its name, an abbreviation after a
+    city ("Ont."), and any of those with the country, a postal code or a
+    site word behind it ("CA United States", "AZ 85260", "ON Hub"). None
+    for anything else."""
+    text = _POSTAL_TAIL.sub("", token.strip(" ."))
+    words = [word for word in text.split(" ") if word]
+    while len(words) > 1 and fold(words[-1].strip(" .")) in _NOISE_TOKENS:
+        words.pop()
+    country = ""
+    for size in (4, 3, 2, 1):
+        tail = fold(" ".join(words[-size:]))
+        if len(words) > size and tail in _COUNTRY_ALIASES:
+            country = _COUNTRY_ALIASES[tail]
+            words = words[:-size]
+            break
+    while (len(words) > 1 and fold(words[0]) in _AREA_WORDS
+           and fold(" ".join(words)) not in _REGION_BY_NAME):
+        words = words[1:]  # "Northern NJ", "Southern California"
+    head = " ".join(words).strip(" .")
+    if not head:
+        return None
+    compact = head.replace(".", "")
+    if compact.upper() in CA_PROVINCES or compact.upper() in US_STATES:
+        return compact.upper(), country
+    if fold(head) in _REGION_BY_NAME:
+        return _REGION_BY_NAME[fold(head)], country
+    if after_city and compact.lower() in _REGION_ABBREVIATIONS:
+        return _REGION_ABBREVIATIONS[compact.lower()], country
+    return None
+
+
+def _without_site_words(city: str) -> str:
+    """"San Francisco HQ" -> "San Francisco": a site word after the city."""
+    words = city.split(" ")
+    while len(words) > 1 and fold(words[-1].strip(" .")) in (
+            "hq", "hub", "office", "headquarters", "hybrid", "onsite", "on-site", "shop"):
+        words.pop()
+    return " ".join(words)
+
+
 def _classify_token(token: str, loc: ParsedLocation) -> None:
     """Assign one comma-separated token to city/region/country on a ParsedLocation."""
     stripped = token.strip(" .")
@@ -171,15 +373,16 @@ def _classify_token(token: str, loc: ParsedLocation) -> None:
             loc.country = _COUNTRY_ALIASES[folded]
         return
 
-    if is_region_code and not loc.region:
-        loc.region = upper
-        loc.region_name = CA_PROVINCES.get(upper) or US_STATES.get(upper, "")
+    if _plain(stripped) == "washington dc" and not loc.city and not loc.region:
+        loc.city = "Washington"
+        _set_region(loc, "DC")
         return
 
-    if folded in _REGION_BY_NAME and not loc.region:
-        code = _REGION_BY_NAME[folded]
-        loc.region = code
-        loc.region_name = CA_PROVINCES.get(code) or US_STATES.get(code, "")
+    named = _read_region(stripped, after_city=bool(loc.city))
+    if named and not loc.region:
+        _set_region(loc, named[0])
+        if named[1] and not loc.country:
+            loc.country = named[1]
         return
     if (folded in _REGION_BY_NAME and _REGION_BY_NAME[folded] == loc.region
             and folded not in _NAMED_CITIES):
@@ -188,7 +391,7 @@ def _classify_token(token: str, loc: ParsedLocation) -> None:
         return
 
     folded_words = folded.split(" ")
-    if "remote" in folded_words:
+    if _names_remote(folded):
         # "Remote", "Remote in US", "Remote in Canada"
         if not loc.city:
             loc.city = "Remote"
@@ -208,7 +411,7 @@ def _classify_token(token: str, loc: ParsedLocation) -> None:
             if not loc.country:
                 loc.country = _COUNTRY_ALIASES[fold(words[-1])]
             return
-        loc.city = _titleize(stripped)
+        loc.city = _titleize(_without_site_words(stripped))
     elif not loc.country and not is_region_code and len(stripped) > 3:
         # Trailing-token country guess ("Kraków, Kraków, Poland"). Only a
         # single proper word or a known multi-word country qualifies,
@@ -273,15 +476,351 @@ def _classify_prefixed(rest: str, loc: ParsedLocation) -> None:
     _classify_token(rest, loc)
 
 
+def _clean_token(token: str) -> str:
+    """A comma token without its street address. The known city at the end
+    of one is kept ("9003 E Shea Blvd Scottsdale" is Scottsdale), and so is
+    what stood before a numbered street ("Calgary 8th Ave SW" is Calgary);
+    an address alone ("3000 Steeles Avenue East", "Suite 400") is no place."""
+    text = token.strip(" .")
+    if not text or not any(ch.isdigit() for ch in text):
+        return text
+    if (_CA_POSTAL.match(text) or _US_ZIP.match(text) or _is_city_name(text)
+            or _read_region(text) is not None):
+        return text
+    words = text.split(" ")
+    for size in (3, 2, 1):
+        tail = " ".join(words[-size:]).strip(" .")
+        if len(words) > size and _is_city_name(tail):
+            return tail
+    if _UNIT_TOKEN.match(text):
+        return ""
+    if text[0].isdigit():
+        # "9 Myrtle St. Ridgetown": what follows the street is the city.
+        lowered = [word.strip(".,").lower() for word in words]
+        street = max((k for k, word in enumerate(lowered) if word in _STREET_TYPES), default=0)
+        after = words[street + 1:] if street else []
+        while after and after[0].strip(".").lower() in _DIRECTIONS:
+            after = after[1:]
+        if (after and len(after) <= 3 and all(word[:1].isupper() for word in after)
+                and not any(ch.isdigit() for ch in "".join(after))):
+            return " ".join(after)
+        return ""
+    return _STREET_SUFFIX.sub(" ", text).strip()
+
+
+def _city_part(text: str) -> str:
+    """The city words of a place token: "Toronto Canada" is Toronto."""
+    words = text.strip(" .").split(" ")
+    if len(words) >= 2 and fold(words[-1]) in _COUNTRY_ALIASES:
+        words = words[:-1]
+    return _without_site_words(" ".join(words))
+
+
+def _read_place(text: str, loc: ParsedLocation) -> None:
+    """Fill ``loc`` from a token known to name a place: the city, less the
+    country ("Toronto Canada"), state code ("Washington DC") or site word
+    ("San Francisco HQ") written after it."""
+    if _FACILITY.search(text):
+        # A site, not a city; the state it is named after still counts.
+        inside = _region_inside(text)
+        if inside and not loc.region:
+            _set_region(loc, inside)
+        return
+    words = [word for word in text.strip(" .").split(" ") if word]
+    if len(words) >= 2 and fold(words[-1]) in _COUNTRY_ALIASES:
+        loc.country = loc.country or _COUNTRY_ALIASES[fold(words[-1])]
+        words = words[:-1]
+    if len(words) >= 2:
+        code = words[-1].replace(".", "")
+        if code.isupper() and (code in CA_PROVINCES or code in US_STATES):
+            if not loc.region:
+                _set_region(loc, code)
+            words = words[:-1]
+    loc.city = _titleize(_without_site_words(" ".join(words)))
+
+
+def _guessable_country(text: str) -> bool:
+    """A trailing token read as a country nobody listed ("Kraków, Poland"):
+    one proper word, or a known multi-word country. "San Francisco" in a
+    comma city-list must not become one."""
+    stripped = text.strip(" .")
+    folded = fold(stripped)
+    if len(stripped) <= 3:
+        return False
+    return (" " not in stripped and folded not in KNOWN_CITIES) or folded in _MULTIWORD_COUNTRIES
+
+
+def _ca_is_canada(city: str, country: str) -> bool:
+    """Whether a bare "CA" after ``city`` is Canada, not California:
+    "Toronto, CA", and "Vancouver, CA" on a Canadian board. A city we know
+    in California ("San Francisco, CA") or do not know at all keeps the
+    state."""
+    table = _city_regions()
+    name = fold(city)
+    if table["US"].get(name) == "CA" or name not in table["CA"]:
+        return False
+    return country == "CA" or name in table["either"]
+
+
+def _parse_comma_segment(segment: str, country: str) -> list[ParsedLocation]:
+    """ "City, Region, Country"; the same after a venue or an address
+    ("MaRS Centre, Toronto, Ontario"); and the comma city-LISTS aggregators
+    emit ("Toronto Canada, New York, San Francisco", "US-Chicago,
+    US-Atlanta", "San Francisco, CA, Sacramento, CA")."""
+    tokens: list[tuple[str, ParsedLocation | None]] = []
+    for raw in segment.split(","):
+        seed, text = _peel_code_prefix(raw.strip(), country) if country else (None, raw)
+        if seed is None:
+            text = _clean_token(text)
+            if (not text or fold(text) in _NOISE_TOKENS
+                    or _CA_POSTAL.match(text) or _US_ZIP.match(text)):
+                continue
+        tokens.append((text, seed))
+    count = len(tokens)
+    locs: list[ParsedLocation] = []
+    current = ParsedLocation()
+    guessed = False  # current.country is a guess ("Poland"), not an alias
+
+    def close() -> None:
+        nonlocal current, guessed
+        if current.city or current.region or current.country:
+            locs.append(_finish(current))
+        current, guessed = ParsedLocation(), False
+
+    def region_at(index: int) -> tuple[str, str] | None:
+        """What the token at ``index`` names as a region, after a place."""
+        if index >= count or tokens[index][1] is not None:
+            return None
+        return _read_region(tokens[index][0])
+
+    def is_place(index: int) -> bool:
+        """A token that can only be a place: no prefix, no region, no
+        country and no mode word."""
+        if index >= count or tokens[index][1] is not None:
+            return False
+        folded = fold(tokens[index][0])
+        return (folded not in _COUNTRY_ALIASES and not _names_remote(folded)
+                and _read_region(tokens[index][0]) is None)
+
+    def is_region_of(index: int, place: str) -> bool:
+        """Whether the region-like token at ``index`` is the region of the
+        place before it. A state named like a city ("New York",
+        "Washington") is the next city of a list when the place is known to
+        be elsewhere ("Boston, New York") or more places follow it."""
+        named = region_at(index)
+        if named is None:
+            return False
+        if fold(tokens[index][0].strip(" .")) not in _CITY_NAMED_REGIONS:
+            return True
+        known = _known_regions(_city_part(place))
+        if known and named[0] not in known:
+            return False
+        return not is_place(index + 1)
+
+    def city_at(index: int) -> str:
+        """The city a region-like token names at the start of a location:
+        "New York, NY", "Washington, DC", "Delaware, OH" and "Ontario, CA"
+        are a city and its state, "NY, NY" is New York. "" when the token
+        is the region ("Washington, United States", "British Columbia,
+        BC", and "Alberta, CA", which is Canada)."""
+        after = region_at(index + 1)
+        if after is None:
+            return ""
+        text = tokens[index][0].strip(" .")
+        following = tokens[index + 1][0].strip(" .")
+        name = fold(text)
+        if name not in _REGION_BY_NAME:
+            code = text.replace(".", "").upper()
+            if code in _CODE_NAMED_CITIES and following.replace(".", "").upper() == code:
+                return _CODE_NAMED_CITIES[code]
+            return ""
+        code = _REGION_BY_NAME[name]
+        if name == "district of columbia":
+            return ""
+        if (following.upper() == "CA" and code in CA_PROVINCES
+                and (country == "CA" or name != "ontario")):
+            return ""
+        if after[0] == code and name not in _CITY_NAMED_REGIONS:
+            return ""
+        if code in CA_PROVINCES and after[0] in CA_PROVINCES and after[0] != code:
+            return ""  # "Ontario, Quebec": two provinces
+        if fold(following) in _REGION_BY_NAME:
+            third = region_at(index + 2)
+            if third is not None and fold(tokens[index + 2][0].strip(" .")) in _REGION_BY_NAME:
+                return ""  # "Alabama, Arkansas, Georgia": a list of states
+        return text
+
+    i = 0
+    while i < count:
+        text, seed = tokens[i]
+        if seed is not None:
+            # A code-prefixed token ("US-Chicago, US-Atlanta") starts a location.
+            if current.city:
+                close()
+            _fill_from(current, seed)
+            _classify_prefixed(text, current)
+            i += 1
+            continue
+        folded = fold(text)
+        if folded in _COUNTRY_ALIASES:
+            if not current.country or guessed:
+                current.country, guessed = _COUNTRY_ALIASES[folded], False
+            i += 1
+            continue
+        if _names_remote(folded):
+            _classify_token(text, current)
+            i += 1
+            continue
+
+        named = _read_region(text, after_city=bool(current.city))
+        if named is not None:
+            code = named[0]
+            name = fold(text.strip(" ."))
+            city = city_at(i)
+            if city and current.region and not current.city and name not in _CITY_NAMED_REGIONS:
+                city = ""  # the next state of a list: "Alabama, Arkansas, Georgia"
+            if current.city and current.region:
+                if not city and not (name in _CITY_NAMED_REGIONS and code != current.region):
+                    i += 1  # "Toronto, ON, CA": the country code, or the region again
+                    continue
+                close()  # "Seattle, WA, New York, NY": the next location
+                city = city or text.strip(" .")
+            if current.city:
+                if text.strip(" .").upper() == "CA" and _ca_is_canada(current.city, country):
+                    if not current.country or guessed:
+                        current.country, guessed = "Canada", False
+                    i += 1
+                    continue
+                if is_region_of(i, current.city):
+                    _set_region(current, code)
+                    if named[1] and (not current.country or guessed):
+                        current.country, guessed = named[1], False
+                    i += 1
+                    continue
+                close()  # "US-Chicago, New York": another city
+                city = city or text.strip(" .")
+            elif not city:
+                if not current.region:
+                    _set_region(current, code)
+                    if named[1] and not current.country:
+                        current.country = named[1]
+                    i += 1
+                    continue
+                if not (name in _CITY_NAMED_REGIONS and code != current.region):
+                    canada = text.strip(" .").upper() == "CA" and current.region in CA_PROVINCES
+                    if code != current.region and not canada:
+                        close()  # the next region of a list
+                        _set_region(current, code)
+                        current.country = named[1]
+                    i += 1  # else "Texas, TX", or "Ontario, CA" on a Canadian board
+                    continue
+                city = text.strip(" .")  # "District of Columbia, Washington"
+            text = city
+
+        # A place. After a location that is already whole it starts the next
+        # one of a list, or is a site in it ("Mississauga, ON, Canada, Head
+        # Office").
+        if current.city:
+            whole = bool(current.region) or (bool(current.country) and not guessed)
+            if (current.city == "Remote" or _is_city_name(_city_part(text))
+                    or region_at(i + 1) is not None):
+                close()
+            else:
+                if not whole and not current.country and _guessable_country(text):
+                    current.country, guessed = _titleize(text.strip(" .")), True
+                i += 1
+                continue
+
+        # The run of places from here: one city, or a venue and an address
+        # before it, or the cities of a list.
+        run = [text]
+        j = i + 1
+        while j < count:
+            if is_place(j) or (region_at(j) is not None and not is_region_of(j, run[-1])):
+                run.append(tokens[j][0])
+                j += 1
+            else:
+                break
+        region = region_at(j)
+        if region is not None and region[0] == "CA" and tokens[j][0].strip(" .").upper() == "CA" \
+                and _ca_is_canada(_city_part(run[-1]), country):
+            region = None  # "Toronto, CA": Canada, read as the country below
+
+        if region is None:
+            # No region follows: the first is the city, a known city after it
+            # the next of a list, and a last proper word the country. A
+            # venue before a city we know is dropped ("Park Royal, West
+            # Vancouver"), and a county before "United States" names the
+            # state ("Manhasset, Nassau, United States").
+            counties = _city_regions()["counties"]["US"]
+            in_us = (j < count and tokens[j][1] is None
+                     and _COUNTRY_ALIASES.get(fold(tokens[j][0])) == "United States")
+            known_at = [k for k, place in enumerate(run)
+                        if _is_city_name(_city_part(place))
+                        and not (k and in_us and fold(_city_part(place)) in counties)]
+            start = known_at[0] if known_at else 0
+            _read_place(run[start], current)
+            for place in run[start + 1:]:
+                part = _city_part(place)
+                if _plain(part) == _plain(current.city):
+                    continue  # "Kraków, Kraków, Poland"
+                if in_us and fold(part) in counties:
+                    elsewhere = _known_regions(current.city)
+                    if not current.region and (not elsewhere or counties[fold(part)] in elsewhere):
+                        _set_region(current, counties[fold(part)])
+                    continue
+                if in_us:
+                    continue  # the country is named: nothing to guess
+                if _is_city_name(part):
+                    close()
+                    _read_place(place, current)
+                elif not current.country and _guessable_country(place):
+                    current.country, guessed = _titleize(place.strip(" .")), True
+            if j < count and tokens[j][1] is None and tokens[j][0].strip(" .").upper() == "CA" \
+                    and region_at(j) is not None:
+                current.country, guessed = "Canada", False
+                j += 1
+            i = j
+            continue
+
+        # "Venue, Address, City, Region": the place next to the region is
+        # the city, unless only an earlier one is a city we know ("Calgary,
+        # Quarry Park, AB") and nothing puts it elsewhere.
+        known_at = [k for k, place in enumerate(run) if _is_city_name(_city_part(place))]
+        chosen = len(run) - 1
+        if known_at and known_at[-1] != chosen:
+            elsewhere = _known_regions(_city_part(run[known_at[-1]]))
+            if not elsewhere or region[0] in elsewhere:
+                chosen = known_at[-1]
+        for k in known_at:
+            if k >= chosen or _plain(_city_part(run[k])) == _plain(_city_part(run[chosen])):
+                continue
+            # "Toronto, Ottawa, ON": an earlier city of the list.
+            earlier = ParsedLocation()
+            _read_place(run[k], earlier)
+            elsewhere = _known_regions(earlier.city)
+            if not earlier.region and (not elsewhere or region[0] in elsewhere):
+                _set_region(earlier, region[0])
+            locs.append(_finish(earlier))
+        _read_place(run[chosen], current)
+        if not current.region:
+            _set_region(current, region[0])
+        if region[1] and (not current.country or guessed):
+            current.country, guessed = region[1], False
+        i = j + 1
+    close()
+    return locs
+
+
 def _parse_segment(segment: str, country: str = "") -> list[ParsedLocation]:
     segment = _PLUS_MORE.sub(" ", segment)
     segment = _PARENTHETICAL.sub(" ", segment)
-    segment = _STREET_SUFFIX.sub(" ", segment)
     # A colon after a mode word is a separator: "Remote: United States".
     segment = segment.replace(":", ", ")
     segment = segment.replace(" - ", ", ").replace(" – ", ", ")
     segment = re.sub(r"\s+", " ", segment).strip(" ,;-")
-    if not segment or _LOCATION_COUNT.match(segment):
+    segment = _SITE_SUFFIX.sub("", segment)
+    if not segment or _LOCATION_COUNT.match(segment) or fold(segment) in _NOISE_SEGMENTS:
         return []
 
     if country and "," not in segment:
@@ -301,6 +840,16 @@ def _parse_segment(segment: str, country: str = "") -> list[ParsedLocation]:
             # already set, so "DC-Washington" is a city, not a state.
             _classify_prefixed(rest, seed)
             return [_finish(seed)]
+
+    # "FXF-US/USA/FXFMKE/Milwaukee": a site hierarchy, the place last.
+    if segment.count("/") >= 2 and " / " not in segment and "," not in segment:
+        parts = [part.strip() for part in segment.split("/") if part.strip()]
+        locs = _parse_segment(parts[-1], country) if parts else []
+        named = next((_COUNTRY_ALIASES[fold(part)] for part in parts[:-1]
+                      if fold(part) in _COUNTRY_ALIASES), "")
+        for loc in locs:
+            loc.country = loc.country or named
+        return locs
 
     metro = _METRO.match(segment)
     if metro:
@@ -322,28 +871,10 @@ def _parse_segment(segment: str, country: str = "") -> list[ParsedLocation]:
             ]
 
     if "," in segment:
-        # Usually "City, Region, Country", but aggregators also emit comma
-        # city-LISTS ("Toronto Canada, San Francisco, …"): a known city token
-        # arriving after the city slot is filled starts a new location.
-        # So does a code-prefixed token ("US-Chicago, US-Atlanta").
-        locs: list[ParsedLocation] = []
-        current = ParsedLocation()
-        for token in segment.split(","):
-            seed, token = _peel_code_prefix(token.strip(), country) if country else (None, token)
-            folded_tok = fold(token.strip(" ."))
-            if current.city and (seed is not None or (
-                    folded_tok in KNOWN_CITIES and folded_tok != fold(current.city))):
-                locs.append(_finish(current))
-                current = ParsedLocation()
-            if seed is not None:
-                _fill_from(current, seed)
-                _classify_prefixed(token, current)
-            else:
-                _classify_token(token, current)
-        if current.city or current.region or current.country:
-            locs.append(_finish(current))
-        return locs
+        return _parse_comma_segment(segment, country)
 
+    # "Calgary 8th Ave SW": the street after the city is address junk.
+    segment = _clean_token(segment)
     words = [w for w in segment.split(" ") if w.strip()]
 
     # Peel a trailing multi-word country name ("… United States") so the
@@ -373,15 +904,45 @@ def _parse_segment(segment: str, country: str = "") -> list[ParsedLocation]:
                     and (cleaned in CA_PROVINCES or cleaned in US_STATES)):
                 loc.region = cleaned
                 loc.region_name = CA_PROVINCES.get(cleaned) or US_STATES.get(cleaned, "")
+        if not loc.region and _FACILITY.search(segment):
+            inside = _region_inside(segment)  # "Banner North Colorado Medical Center"
+            if inside:
+                _set_region(loc, inside)
         if not loc.city and not loc.region:
             return []
         return [_finish(loc)]
+
+    # "Washington DC", "Quebec QC": a city named like a region, then its
+    # code. Read word-wise, the name took the region slot and the code
+    # became the city ("Dc", in Washington state).
+    if len(words) >= 2:
+        code = words[-1].replace(".", "")
+        head = fold(" ".join(words[:-1]))
+        if (code.isupper() and (code in CA_PROVINCES or code in US_STATES)
+                and head in _CITY_NAMED_REGIONS):
+            loc = ParsedLocation(city=_titleize(" ".join(words[:-1])), country=tail_country)
+            _set_region(loc, code)
+            return [_finish(loc)]
 
     # Short comma-less segment ("CA ON Ottawa", "New York", "Remote"):
     # classify word-wise. Two-letter region codes must be UPPERCASE in the
     # source, lowercase "or"/"on"/"in" are English words, not Oregon/Ontario/
     # Indiana. A bare "CA" with a real province elsewhere is Canada.
     loc = ParsedLocation(country=tail_country)
+    # A name of several words anywhere in the segment: a region ("British
+    # Columbia", "Halifax Nova Scotia") or the country ("United States
+    # Virtual"). Not "New York", which alone is the city.
+    for size in (4, 3, 2):
+        for at in range(len(words) - size + 1):
+            name = fold(" ".join(word.strip(" .,") for word in words[at:at + size]))
+            if not loc.region and name in _REGION_BY_NAME and name not in _CITY_NAMED_REGIONS:
+                _set_region(loc, _REGION_BY_NAME[name])
+            elif not loc.country and name in _COUNTRY_ALIASES:
+                loc.country = _COUNTRY_ALIASES[name]
+            else:
+                continue
+            words = words[:at] + words[at + size:]
+            break
     rest: list[str] = []
     for word in words:
         cleaned = word.strip(" .")
@@ -401,38 +962,82 @@ def _parse_segment(segment: str, country: str = "") -> list[ParsedLocation]:
             code = _REGION_BY_NAME[folded_word]
             loc.region = code
             loc.region_name = CA_PROVINCES.get(code) or US_STATES.get(code, "")
-        elif folded_word in _COUNTRY_ALIASES and not loc.country:
-            loc.country = _COUNTRY_ALIASES[folded_word]
-        elif folded_word == "remote" and not rest:
+        elif folded_word in _COUNTRY_ALIASES:
+            loc.country = loc.country or _COUNTRY_ALIASES[folded_word]  # "Remote US & Canada"
+        elif _names_remote(folded_word) and not rest:
             loc.city = "Remote"
+        elif cleaned.isupper() and (cleaned in CA_PROVINCES or cleaned in US_STATES):
+            continue  # a second code: "Ontario CA" on a Canadian board
         else:
             rest.append(word)
+    if rest and all(fold(word.strip(" .")) in _FILLER_WORDS | _AREA_WORDS for word in rest):
+        rest = []  # "Anywhere in Canada", "Northern NJ"
+    if rest and _FACILITY.search(segment):
+        rest = []  # "Rhode Island Hospital": the state, and no city
     if rest:
-        loc.city = _titleize(" ".join(rest))
+        loc.city = _titleize(_without_site_words(" ".join(rest)))
     if not loc.city and not loc.region and not loc.country:
         return []
     return [_finish(loc)]
 
 
-def parse_locations(raw: str, country: str = "") -> list[ParsedLocation]:
+def _share_region(group: list[list[ParsedLocation]]) -> None:
+    """Alternatives joined by " / " or " or " share the region written after
+    the last: "Maple Ridge / Pitt Meadows, British Columbia" are both in
+    BC, and "Waterloo / Ontario" is Waterloo, Ontario. Not a city known to
+    be elsewhere ("New York / San Francisco, CA")."""
+    if len(group) < 2 or not group[-1] or not group[-1][0].region:
+        return
+    donor = group[-1][0]
+    took = False
+    for alternative in group[:-1]:
+        for loc in alternative:
+            if not loc.city or loc.city == "Remote" or loc.region:
+                continue
+            if loc.country and loc.country != donor.country:
+                continue
+            elsewhere = _known_regions(loc.city)
+            if elsewhere and donor.region not in elsewhere:
+                continue
+            _set_region(loc, donor.region)
+            loc.country = donor.country
+            took = True
+    if took and not donor.city:
+        group[-1].remove(donor)  # it was the region of the others, not a place
+
+
+def parse_locations(raw: str, country: str = "", *,
+                    infer_region: bool = True) -> list[ParsedLocation]:
     """Parse a raw scraped location string into structured locations.
     ``country`` ("US"/"CA", only from positive evidence: a one-country
     board, na_location's reading) lets a code-prefixed place read as its
-    region and city ("CA-San Francisco" is California on a US row)."""
+    region and city ("CA-San Francisco" is California on a US row), and
+    picks the province or state of a city named alone (``infer_region``:
+    "Vancouver" is British Columbia on a Canadian row)."""
     if not raw or not raw.strip():
         return []
-    # " / " and lowercase " or " separate alternatives ("US / Canada",
-    # "Ottawa or Calgary ON"). Lowercase-only: uppercase "OR" is Oregon.
-    # (Yes, this would split "Truth or Consequences, NM"; the catalogue is
-    # intern/new-grad tech jobs, the trade is worth it.) "|" joins a board's
-    # multi-location list ("San Francisco, CA | New York City, NY") like ";"
-    # does, except inside parentheses: "Remote (United States | Canada)"
-    # keeps its pipe, and the segment parse drops the parenthetical whole.
-    segments = re.split(r"[;\n•]+|\|(?![^()]*\))|\s+/\s+|\s+or\s+", raw)
+    # "|" joins a board's multi-location list ("San Francisco, CA | New York
+    # City, NY") like ";" does, except inside parentheses: "Remote (United
+    # States | Canada)" keeps its pipe, and the segment parse drops the
+    # parenthetical whole. Within one of those, " / " and lowercase " or "
+    # separate alternatives ("US / Canada", "Ottawa or Calgary ON").
+    # Lowercase-only: uppercase "OR" is Oregon. (Yes, this would split
+    # "Truth or Consequences, NM"; the trade is worth it.)
+    raw = _ADDRESS_LINE_BREAK.sub(r"\1, ", _COUNTRY_SLASH.sub(r"\1 / \2", raw))
     out: list[ParsedLocation] = []
     seen: set[tuple[str, str, str]] = set()
-    for segment in segments:
-        for loc in _parse_segment(segment, country):
+    for chunk in re.split(r"[;\n•]+|\|(?![^()]*\))", raw):
+        group = [_parse_segment(segment, country)
+                 for segment in re.split(r"(?:\s+/\s+|\s+or\s+)(?![^()]*\))", chunk)]
+        _share_region(group)
+        for loc in (loc for alternative in group for loc in alternative):
+            if loc.city and _FACILITY.search(loc.city):
+                loc.city = ""  # "Rhode Island Hospital": a site, not a city
+            if infer_region:
+                _infer_region(loc, country)
+                _finish(loc)
+            if not (loc.city or loc.region or loc.country):
+                continue
             key = (fold(loc.city), loc.region, fold(loc.country))
             if key in seen:
                 continue
@@ -471,7 +1076,9 @@ def location_tag_tokens(tag: str) -> list[str]:
     tag = (tag or "").strip()
     if not tag:
         return []
-    locs = parse_locations(tag)
+    # Read as typed: a row stored before a bare city got its province carries
+    # no region token, so the tag "Toronto" must not ask for "on".
+    locs = parse_locations(tag, infer_region=False)
     if not locs or not locs[0].city:
         folded = fold(tag)
         return [folded] if folded else []
@@ -722,5 +1329,8 @@ def hint_location_fields(slug: str, country: str) -> dict:
     loc = parse_location_slug(slug, country)
     if loc is None:
         return {}
+    _infer_region(loc, country)  # "Toronto": the slug names no province
+    if loc.region:
+        loc.country = "Canada" if loc.region in CA_PROVINCES else "United States"
     return {"city": fold(loc.city), "region": loc.region,
             "location_search": location_search_blob([loc])}

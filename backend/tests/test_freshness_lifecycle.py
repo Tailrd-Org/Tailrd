@@ -715,7 +715,7 @@ class TestDerivedFieldHelpers:
         ("CA-San Francisco", "", "san francisco", "CA"),    # the location says US
         ("NY-New York", "US", "new york", "NY"),
         ("DC-Washington", "US", "washington", "DC"),
-        ("CA-Toronto", "", "toronto", ""),                  # CA is Canada here
+        ("CA-Toronto", "", "toronto", "ON"),                # CA is Canada here
         ("US-NY-New York", "", "new york", "NY"),           # Snowflake
         # No North American evidence: never read as Indiana.
         ("IN-Bengaluru", "", "in-bengaluru", ""),
@@ -751,7 +751,8 @@ class TestDerivedFieldHelpers:
         assert fields["country"] == "US"  # the registry's, as before
         # BDO Canada's bare "London" still reads as London, Ontario.
         fields = location_derived_fields("2 Locations", "CA", hint="London")
-        assert (fields["city"], fields["location_search"]) == ("london", "|london|canada|")
+        assert (fields["city"], fields["region"]) == ("london", "ON")
+        assert fields["location_search"] == "|london|on|ontario|canada|"
 
 
 class TestRepairCountry:
