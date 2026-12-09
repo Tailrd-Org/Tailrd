@@ -675,6 +675,19 @@ def region_of(location: str) -> Optional[str]:
     return _read(location).verdict
 
 
+def stated_country(location: str) -> Optional[str]:
+    """"US" or "CA" when the location itself places the job in that country,
+    else None: region_of's answer without the readings job_country does not
+    trust for a country either (a bare city both countries have, "North
+    America", a bare "Remote"). The location parser takes this as its
+    evidence, so a bare "Burlington" is never filed under Ontario on a row
+    whose country is the fallback."""
+    reading = _read(location)
+    if reading.verdict in (US, CA) and not (reading.namesake or reading.countryless):
+        return reading.verdict
+    return None
+
+
 def classify_north_america(location: str) -> Optional[str]:
     """"US" or "CA" when the location is in the US or Canada, else None.
 

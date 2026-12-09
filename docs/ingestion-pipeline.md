@@ -98,7 +98,7 @@ Key modules:
 | `backend/ingest/run.py` | The runner: `python -m backend.ingest.run` |
 | `backend/ingest/core/queue.py` | The `scrape_tasks` work queue |
 | `backend/ingest/report.py` | `python -m backend.ingest.report` |
-| `backend/ingest/core/http.py` | The one HTTP helper of the v2 sources: user agent, per-host pacing, retries, robots.txt |
+| `backend/ingest/core/http.py` | The one HTTP helper of the v2 sources: user agent, per-host pacing, retries, robots.txt, and what a site's bot check means (`SiteChallenge`, zones) |
 | `backend/ingest/adapters/` | One module per new platform; `__init__.py` is the adapter registry |
 | `backend/ingest/taxonomy.py` + `backend/ingest/data/taxonomy.json` | Experience levels and career families, as rules |
 | `backend/ingest/data/limits.json` | Storage caps |
@@ -157,8 +157,12 @@ holds the employer's link when the source gives one.
 ### Platforms
 
 The five older connectors live in `ats_scraper.py`: Greenhouse, Lever and Ashby
-(public board JSON APIs), SmartRecruiters and Workday (paged; see below). Every
-other platform is an adapter:
+(public board JSON APIs), SmartRecruiters and Workday (paged; see below). A
+Greenhouse board may keep the work arrangement where the place belongs:
+Cloudflare lists "Hybrid", "In-Office" or "Distributed" as every posting's
+location, so all 540 were dropped as unplaced on 2026-12-08. When the location
+names no place, the posting's `offices` give it (North American ones first),
+provided they name one. Every other platform is an adapter:
 
 | Platform (`PLATFORM`) | Tier | What it reads | Description | `check_alive` | Registry `config` |
 |---|---|---|---|---|---|
@@ -211,9 +215,19 @@ What each adapter learned the hard way:
   `CX_1001`.
 - **iCIMS.** Fields are matched by their label text. Country-coded places are
   spelled out (`CA-ON-Ottawa` becomes `Ottawa, ON, Canada`) because a bare `CA`
-  reads as California to the location parser. A portal that sends
-  `/jobs/search` to the employer's own site raises and names the host it went
-  to.
+  reads as California to the location parser. A coded place is read first,
+  whichever label carries it (`Location : Location`, `Job Locations`, or an
+  `Area` whose value is coded): Rural King also shows the town typed out with
+  no state, and Enterprise's `Job Locations` names a branch ("Albany
+  International Airport (ALB)") beside the coded `Area`. `Job City` counts as
+  the city. Until 2026-12-08 these labels were not read, and the location
+  filter dropped 1,931 of Enterprise's 2,770 postings, 71 of McCarthy
+  Tetrault's 72 and all 113 of North American Construction Group's as
+  unplaced. A portal whose cards show no place at all (Liberty Mutual's show
+  only the salary) still loses its postings that way; the place is on the
+  posting page, which the adapter reads only for a posting it stores. A portal
+  that sends `/jobs/search` to the employer's own site raises and names the
+  host it went to.
 - **Jibe.** Every Jibe `robots.txt` asks for `Crawl-delay: 5`, so `RATE_LIMIT`
   is 5.0, and a longer delay in a site's robots.txt is honoured.
 - **Taleo.** Only Enterprise career sections with a JSON search are covered.
@@ -226,7 +240,20 @@ What each adapter learned the hard way:
 - **SuccessFactors.** SAP's own career hosts (`careerNN.sapsf.com`,
   `careerNN.successfactors.com`) answer every crawler with `Disallow: /`, so
   the adapter refuses them and reads the employer's Recruiting Marketing site.
-  A registry entry needs that host in `config.host`.
+  A registry entry needs that host in `config.host`. The site answers
+  `/search/` in one of two layouts, and both are read: a table
+  (`tr.data-row`), or a list of tiles (`li.job-tile`: City of Toronto, Canada
+  Post) that gives each field once for each of three screen sizes and counts
+  in a sentence ("Showing 1 to 25 of 45 Jobs", of which only the last number
+  holds past the first page). `startrow` pages both. One site may carry
+  several brands, each with its own path prefix (`/bell/job/...` and
+  `/Best-Buy-Express/job/...` on `jobs.bce.ca`); the search without a prefix
+  lists them all, and a posting keeps its prefix. A date is read month first
+  or day first ("Dec 8, 2026", "8 Dec 2026"). Not read: a site whose
+  `/search/` shows no result list (City of Brampton, Ontario Power
+  Generation). A site whose rows name no place (City of Toronto, City of
+  Ottawa, IESO) is stored under its board's `country`, with no province or
+  city.
 - **Taleo and SuccessFactors claim no posting URLs and have no `check_alive`,
   on purpose.** An adapter that owns a URL replaces the generic page check,
   which already knows things the adapters did not (Taleo's "Career Section
@@ -265,8 +292,9 @@ its `workday_url_template`) or on a platform whose adapter is enabled.
 `cron-ats` crawls all of them only once `CRON_ATS_V2_CATALOGUE` is on. Until
 then it crawls the boards of `backend/data/student_catalogue_boards.json`
 (`load_companies(student_catalogue=True)`): a frozen list of the 252
-`platform:slug` keys it crawled before v2 (Greenhouse 129, Ashby 60, Workday 33,
-Lever 17, SmartRecruiters 13), where the registry holds 995 enabled boards on
+`platform:slug` keys it crawled before v2 (Greenhouse 128, Ashby 64, Workday 33,
+Lever 14, SmartRecruiters 13, now that nine of them have followed their
+employer to a new board), where the registry holds 994 enabled boards on
 those platforms. A board added to the registry, or re-pointed to a new slug, is
 therefore crawled by the runner and not by `cron-ats` until the switch is on,
 and one of the 252 that is disabled or re-pointed drops out of `cron-ats`'s
@@ -295,6 +323,15 @@ regional utilities, Job Bank searches), and `hq_country`, which every entry
 has, only says where the employer is based. `load_board_countries()` reads
 `country` and never `hq_country`.
 
+A wrong `country` is silent: the board's foreign jobs are simply stored as US
+or Canadian ones. On 2026-12-08 the flag came off eight boards whose own
+postings or research notes named other countries (McKesson, Cencora, Henry
+Schein, Hinge Health, OpenLoop, Prenuvo, Profound Medical, ISC), which leaves
+814 entries with one; `test_cron_ats_v2_catalogue.py` pins the eight. Before
+giving a board a `country`, read its listing for a place outside it. HCA
+Healthcare keeps its `US`: it names its sites by building, which only the flag
+can place, at the cost of a few London Bridge Hospital postings read as US.
+
 Each runner run mirrors the registry into the `companies` table: one row per
 `ats` and `ats_token`, carrying the name, domain (from the curated logo URL),
 country (`hq_country`, else the board's `country`), sector, `careers_url`,
@@ -310,8 +347,19 @@ and transfer"). The Oracle, iCIMS and Jibe boards were held until their
 adapters' completeness checks were fixed (DECISIONS 14) and are enabled now:
 107, 45 and 67 boards, of the 1,313 enabled in all (2026-10-26). The rest stay disabled
 with their reason: platforms with no connector (NEOGOV, Dayforce, ADP, Avature
-and others), and Taleo, SuccessFactors and some iCIMS boards the adapters
-cannot read yet. Count what is enabled with:
+and others), and the Taleo, SuccessFactors and iCIMS boards the adapters
+cannot read. Until 2026-12-08 no SuccessFactors or Taleo board was enabled,
+because no entry named a site its adapter reads: the SuccessFactors ones named
+SAP's back end or the employer's home page, and the Taleo ones kept the career
+section in `careers_url` only. Each was asked through its adapter that day.
+86 of the 121 SuccessFactors entries now carry `config.host`: 49 are enabled
+(46 Canadian employers, Duke University and the states of Florida and
+Vermont) and 37 US private-sector ones are held for the storage budget with
+the others. Four Taleo career sections are enabled (Bayshore HealthCare, City
+of Edmonton, Edmonton Public Library, Humber College). An entry that was asked
+and could not be read says why in its `disabled_reason`, with the date. That
+made 1,363 enabled entries, 1,357 of them boards a crawl reads. Count what is
+enabled with:
 
 ```bash
 python - <<'EOF'
@@ -410,7 +458,9 @@ are fetched per NEW job only, within the detail budgets (see "The shared
 pipeline").
 
 Some tenants are on `wdN.myworkdaysite.com` instead of `myworkdayjobs.com`
-(HCA, UPenn, the University of Washington, Sutter and others: 23 boards). Their
+(HCA, UPenn, the University of Washington, Sutter and others: 23 boards, 22 of
+them crawled, because the Bon Secours site is the hospital group in Ireland and
+is off). Their
 public posting URLs are `https://{host}/recruiting/{tenant}/{site}/job/...`,
 and `workday_public_base()` builds that base for the host (every other host
 uses `https://{host}/{site}`). A bare 200 proves nothing there, because a
@@ -420,6 +470,55 @@ matched the built URL on 22 of the 23 boards (Franciscan Health differs only in
 the case of the site name, and both spellings answer). Boards are keyed by CxS
 host, so the 11 on `wd5.myworkdaysite.com` crawl one at a time, which is slow
 for the biggest (1,000 postings or more: 40 to 90 list pages each).
+
+**Workday's bot check.** Every tenant has a host of its own, but all of them
+sit on one network behind one Cloudflare bot check, so pacing by host does not
+pace what Workday sees. What is known, all from 2026-12-08:
+
+- A listing-only crawl from one home connection, 20 tenants at once with the
+  TailrdBot user agent and no detail requests or database writes to slow it
+  (about 1,900 requests in 73 seconds), was answered `429` with
+  `cf-mitigated: challenge` on 611 of its 730 Workday boards.
+- An hour later, from the same address, 45 single list requests three seconds
+  apart across 15 tenants on `wd1`, `wd3` and `wd5` were still challenged 37
+  times: 10 of 15 as TailrdBot, 13 and 14 of 15 under two other user agents.
+  So the check follows the address and how hard it was asked, not one tenant
+  or one user agent, and it outlasts the burst.
+- The same day `cron-ats` on Vercel, 6 boards at once, had refreshed every
+  one of its 28 Workday tenants with live rows within 9 hours. The runner's
+  two full runs of 2026-10 (20 at once, slowed by their own database writes)
+  met no 403 or 429 either.
+
+What the code does about it (`core/http.py`, `test_bot_check.py`):
+
+- `http.ZONES` names the sites whose hosts share a network
+  (`myworkdayjobs.com`, `myworkdaysite.com`). The runner crawls at most
+  `--per-zone` (2) boards of a zone at once, whatever `--concurrency` is.
+  `cron-ats` passes no such cap and keeps its 6 boards at once, which is all
+  it has ever sent, unless the Vercel variable `CRON_ATS_PER_ZONE` is set:
+  that is the lever for the day its response carries `boards_blocked`.
+- A response marked `cf-mitigated: challenge` raises `http.SiteChallenge`. The
+  request is not repeated and the board asks for no further page. After
+  `CHALLENGE_STREAK` (3) such answers in a row from one zone, the zone is left
+  alone for `CHALLENGE_HOLD_SECONDS` (6 hours, longer than a run): every
+  board of it still queued ends without sending anything. Any other answer
+  from the zone starts the count again, so one strict tenant does not close
+  the rest.
+- A board that ends this way is **blocked**, not failed: the runner does not
+  give it its other two attempts, neither caller records a failure in
+  `source_health` (the breaker is shared, and a board Workday refused the
+  runner may still answer `cron-ats`), and it keeps its old
+  `last_success_at`, so `cron-ats` takes it as a board the runner missed. The
+  runner reports `boards_blocked` and `blocked` (by zone) in its summary, a
+  line in the run's notes, and the alert; `cron-ats` returns `boards_blocked`.
+- A new posting whose detail request meets the bot check is not stored
+  without its description: it waits for the board's next crawl, and
+  `caps.detail_blocked` counts it.
+
+Nothing here gets around the check, and the user agent is unchanged. Not
+verified: how the runner fares from GitHub's addresses today (the last full
+runs were in 2026-10), and how many requests a second the check allows. The
+first production runs answer both: look for `blocked` in the run summary.
 
 SmartRecruiters works the same way: up to `SMARTRECRUITERS_MAX_PAGES`
 (default 20) pages of 100. Apply URLs are
@@ -491,6 +590,24 @@ and trust"), `board_key` and `external_id`; a `fingerprint`; `company_id` when
 the `companies` table has the board; `apply_url` when the source gives one; and
 the description, cut at `description_max_chars`.
 
+The location columns come from one place,
+`listing_freshness.location_derived_fields`. `na_location.job_country` picks
+the country: the board's registry `country`, else what the location says, else
+the Workday path hint, else `US` for a crawled row. `location_parser` splits
+the text into places (`locations_json`; a posting open in five cities is one
+row); the first place gives `city` and `region`, and every place feeds
+`location_search`, which the city and province filters read. A city named
+alone gets its province or state from `backend/data/city_regions.json` (387
+Canadian and 548 US cities, 140 of which mean one place with no country at
+all): "Toronto" is Ontario, and "Vancouver" is British Columbia on a Canadian
+row and Washington on a US one. The parser takes a country only from positive
+evidence, the board's registry country or one the location itself states
+(`na_location.stated_country`), never from the fallback, so a bare
+"Burlington" or "Richmond" on a board with no country is stored without a
+province. A stored row takes a new reading when its board is next crawled
+(`reparsed` in the run's totals), and `backend/scripts/backfill_locations.py`
+covers the rows no crawl reaches.
+
 `external_id` is `{platform}:{slug}:{the source's own posting id}`. The refresh
 matches a listing by URL first; one whose URL is not stored falls back to the
 `external_id` on the same `board_key`, and that row's URL moves to the new one.
@@ -534,7 +651,8 @@ exist is in "Storage and transfer".
 | `stop_inserting_at_mb` | 400 | `pg_database_size` above this stops inserting for the rest of the run (read before the first insert and every 500 inserts); refreshing and reconciling go on |
 
 What a run held back is in its `caps` counters (`too_old`, `company_cap`,
-`run_cap`, `storage`, `deadline`, `detail_budget`, `descriptions_cut`) and
+`run_cap`, `storage`, `deadline`, `detail_budget`, `detail_blocked`,
+`descriptions_cut`) and
 `inserting_stopped` (`run_cap`, `storage` or `deadline`). They appear in the
 `cron-ats` response and in `scrape_runs.stats`.
 
@@ -572,10 +690,13 @@ Ingestion section has the commands). One run, in order:
    one `list` task per enabled board that is not in breaker cooldown, least
    recently crawled first.
 5. **Crawl.** Rounds of claim and crawl: `--concurrency` boards at once, at
-   most `--per-host` on one API host. Each snapshot goes through
+   most `--per-host` on one API host and `--per-zone` on one zone (Workday's
+   tenants, see "Workday specifics"). Each snapshot goes through
    `ingest_snapshot`. A failed board goes back to the queue and is tried again
    after the others, up to 3 attempts, then recorded once in `source_health` (a
-   board that fails all 3 attempts counts as one failure for the breaker).
+   board that fails all 3 attempts counts as one failure for the breaker). A
+   board a site's bot check answered for is blocked instead: asked once, and
+   nothing is recorded against it.
    Nothing starts, and nothing is inserted, after `--budget-minutes`.
    A board that loses new postings to that stop (or to `max_new_rows_per_run`)
    keeps its old `last_success_at`, so the next run takes it first instead of
@@ -587,7 +708,8 @@ Ingestion section has the commands). One run, in order:
    web copy retires orphan rows for their level while `CRON_ATS_V2_CATALOGUE`
    is off, and the runner, which stores every level, never does.
 7. **Summary.** Counts and notes go to `scrape_runs` and the last log line.
-   Yield warnings are also POSTed to `ALERT_WEBHOOK_URL` when it is set.
+   Yield warnings and blocked sites are also POSTed to `ALERT_WEBHOOK_URL`
+   when it is set.
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -596,6 +718,7 @@ Ingestion section has the commands). One run, in order:
 | `--limit` | none | Crawl at most this many boards, least recently crawled first |
 | `--concurrency` | 20 | Boards crawled at once |
 | `--per-host` | 2 | Boards crawled at once on one API host |
+| `--per-zone` | 2 | Boards crawled at once on one zone: hosts that share a network and its bot check (`http.ZONES`, Workday's tenants) |
 | `--budget-minutes` | 170 | No board starts and no row is inserted after this |
 | `--dry-run` | off | Crawl the planned boards and log per board what would change (`known`, `new`, `would_remove`, and `would_hold` for a mass removal the real run would hold); write nothing but the schema step |
 | `--no-schema` | off | Skip `create_all` and the boot migrations (see step 2); for a database role with no DDL privilege |
@@ -665,7 +788,7 @@ the database. `GET /jobs/ingest-metrics` is the older snapshot the
 | Runs as | A Vercel function, 300 s | A GitHub Actions job, hours |
 | Boards per call | One shard (~150 boards), the least recently crawled | Every enabled board, least recently crawled first |
 | Time boxes | List 150 s, insert 220 s | `--budget-minutes` (170) |
-| Concurrency | 6 boards, one per API host | `--concurrency` 20, `--per-host` 2 |
+| Concurrency | 6 boards, one per API host (and `CRON_ATS_PER_ZONE` per zone, if set) | `--concurrency` 20, `--per-host` 2, `--per-zone` 2 |
 | Detail requests | 40 a run, 10 a board | 200 a board |
 | Also does | Nothing else | Registry mirror, lifecycle sweeps, run log |
 | Failures land in | `source_health` | `source_health`, `scrape_tasks`, `scrape_runs` |
@@ -1096,6 +1219,17 @@ ingestion design:
 Compute is capped too (100 CU-hours a month per project, dev branches
 included), so let a dev branch suspend when it is idle.
 
+**The plans on 2026-12-08** (Neon's plans page; read it again before relying
+on these). Free now gives 1 GB of storage a project, where everything above
+was sized for 512 MB, with the same 100 CU-hours and 5 GB of transfer a
+project a month. A project that runs out of transfer or compute is suspended
+until the next billing period or an upgrade; one that runs out of storage
+refuses writes and still serves reads. Launch has no monthly minimum: $0.106 a
+CU-hour, $0.35 a GB-month of storage with no size limit, and 500 GB of
+transfer included. So transfer, not storage, is what the free plan cannot give
+the every-level catalogue, and the caps in `limits.json` are still the ones
+sized for 512 MB.
+
 How ingestion stays inside the limits:
 
 - **Caps.** `backend/ingest/data/limits.json` (see "The shared pipeline"): 60
@@ -1423,7 +1557,9 @@ Every board outcome lands in `source_health`. Five consecutive failures open
 the breaker: the board is skipped for 24 h, then retried. `disabled_until` is
 stamped when the breaker opens and honoured by the cooldown check, so setting
 it to a future time also parks a board by hand. The runner counts a board that
-fails all 3 of its attempts in a run as one failure.
+fails all 3 of its attempts in a run as one failure. A board a site's bot
+check answered for counts nothing: the refusal is the site's, to our address,
+and the breaker is shared by both crawlers (see "Workday specifics").
 
 v2 adds a yield check. Each complete listing moves the board's `jobs_7d_avg`,
 an average weighted by the time since the last crawl (weight 1 - e^(-days/7)),
@@ -1674,11 +1810,34 @@ production with nothing able to stop it (DECISIONS 21):
 Why it exists: on the free Neon plan the every-level catalogue's refresh reads
 pass the 5 GB transfer cap, and its rows reach the 400 MB insert stop within
 weeks, after which no board, internships included, inserts anything. Turn it on
-only after the plan has room (and `limits.json` is raised, DECISIONS 11). The
-order is: the `INGEST_DATABASE_URL` secret, one run of `ingest.yml` by hand
-while watching size and transfer, then `INGEST_V2_RUNNER=1`, then
-`CRON_ATS_V2_CATALOGUE=1`. A changed Vercel variable reaches the functions with
-the next deployment, and no workflow sets it.
+only after the plan has room. A changed Vercel variable reaches the functions
+with the next deployment, and no workflow sets it.
+
+**Switching every level on, in order:**
+
+1. Give the database room: the Neon plan (see "Storage and transfer").
+2. Raise `stop_inserting_at_mb` in `backend/ingest/data/limits.json`, and
+   `max_live_per_company` if an employer is to show more than 60 postings
+   (DECISIONS 11), and deploy. Left at 400 MB, the stop ends inserting for
+   every board, internships included, within weeks.
+3. Set `CRON_ATS_V2_CATALOGUE=1` on Vercel and redeploy. `cron-ats` then
+   stores every level from every enabled board, one shard of ten a call. A
+   shard then holds 52 to 75 Workday boards where it held 15 to 18, so watch
+   `boards_blocked` in its responses (the `scrape-jobs.yml` log); if it
+   appears, set `CRON_ATS_PER_ZONE=2`.
+4. Create the ingest role and the `INGEST_DATABASE_URL` secret (see
+   "ingest.yml: daily, heavy") and run the `Ingest` workflow once by hand.
+   Read its summary: `new_jobs` in `totals`, `caps`, `boards_failed`,
+   `boards_deferred`, `database_mb`, and `boards_blocked` with `blocked` (see
+   "Workday's bot check").
+5. After a green run, set `INGEST_V2_RUNNER=1` on Vercel and redeploy, so
+   `cron-ats` leaves the runner's boards to it.
+
+The switch comes before the secret, or with it, on purpose. A runner that runs
+while the switch is off stores rows above entry level, `cron-ats` (on its 252
+boards) and the orphan sweep of `cron-freshness` retire them for their level,
+and the next run brings them back: the rows flap every day (1,871 rows on one
+`cron-ats` shard in the local check of 2026-10).
 
 The Jobs page and onboarding follow the data, not the switch: they offer the
 experience levels that have live jobs (`GET /jobs/levels`, see "Experience
@@ -1750,6 +1909,7 @@ On Vercel (the endpoints):
 | `CRON_ATS_LIST_BUDGET_SECONDS` | 150 | Wall-clock budget for paging big boards past their head pages |
 | `CRON_ATS_INSERT_BUDGET_SECONDS` | 220 | Wall-clock budget for inserting new rows; refreshing and reconciling go on after it |
 | `CRON_ATS_CONCURRENCY` | 6 | Boards crawled at once (never two per API host) |
+| `CRON_ATS_PER_ZONE` | unset | Boards of one zone (Workday's tenants) `cron-ats` crawls at once. Unset is no cap beyond `CRON_ATS_CONCURRENCY`; set it (2 is the runner's) if `cron-ats` reports `boards_blocked` |
 | `WORKDAY_MAX_PAGES` | 100 | Workday list pages (20 postings each) per board; do not pin to 8 |
 | `SMARTRECRUITERS_MAX_PAGES` | 20 | SmartRecruiters list pages (100 postings each) per board |
 | `ATS_PER_HOST_INTERVAL` | 0.35 | Seconds between requests to one API host (the five older connectors) |
@@ -1986,6 +2146,7 @@ The v2 tests live in `backend/tests/ingest/` and their fixtures in
 | `test_adapters_tier1.py`, `test_adapters_tier2.py`, `test_adapters_public.py` | The adapters against saved payloads, plus the `network` tests |
 | `test_adapter_registry.py`, `test_adapter_routing.py`, `test_adapter_import_order.py` | Discovery, `REQUIRED_ENV`, `HOST_PATTERNS`, and the routing in `scrape_board` and the liveness hook |
 | `test_http.py` | The user agent, retries, `Retry-After`, per-host pacing, `robots.txt` and its `Crawl-delay` |
+| `test_bot_check.py` | A site's bot check: zones, the streak that leaves a zone alone, Workday's list and detail requests, `--per-zone`, and a blocked board in the runner and in `cron-ats` |
 | `test_liveness_fixtures.py` | Recorded liveness exchanges for 15 sources, replayed offline through `check_listing`; three Taleo cases are strict expected failures (a known gap) |
 | `test_pipeline.py`, `test_closure.py` | The shared write path: idempotency (a second ingest of the same snapshot adds 0 rows), caps, and the closure simulation (50 postings dropped from a complete fixture board are hidden and closed with `closed_reason` `delisted` by the first reconcile) |
 | `test_queue.py`, `test_run.py`, `test_report.py` | The queue (claim, lease expiry, attempts), a runner end to end on SQLite with a fake adapter, the report |
@@ -2026,7 +2187,9 @@ How to run them:
 - Board fetches use public JSON or RSS feeds intended for consumption, or a
   platform's public pages read politely. No login-walled scraping, no bypassing
   a bot check, no headless browser. A source that blocks us is disabled and the
-  reason recorded.
+  reason recorded. A bot check is taken as the site's answer: the request is
+  not repeated, and after three in a row the site is left alone for the rest
+  of the run and reported (`http.SiteChallenge`).
 - Liveness checks use the same public APIs (or the public posting page), at
   most 2 requests in flight per host, and never judge a bot wall.
 - LinkedIn data comes only from the guest API/JobSpy at low trust, is never
@@ -2048,7 +2211,8 @@ Unfinished or deliberately not done, as of 2026-10-26:
 
 - **Held boards.** The Oracle, iCIMS and Jibe boards were held until their
   adapters' completeness checks were fixed (DECISIONS 14) and are enabled now.
-  Taleo and SuccessFactors share the review item and have no enabled boards.
+  Taleo and SuccessFactors shared the review item and had no enabled boards
+  until 2026-12-08 (see "The registry").
 - **Neon budget.** Production plus a daily run reaches the 5 GB transfer cap of
   the free plan (see "Storage and transfer"). Production has not been touched
   by v2: no merge, no migration on `main`, no ingest role or secret. The ingest
@@ -2068,8 +2232,15 @@ Unfinished or deliberately not done, as of 2026-10-26:
   trust").
 - **Coverage gaps.** Jobvite has no public feed. Taleo covers only career
   sections with a JSON search (not Business Edition or the older layout).
-  SuccessFactors needs each employer's Recruiting Marketing host, and 121
-  registry boards wait for it. iCIMS portals that send their search to the
+  SuccessFactors needs each employer's Recruiting Marketing host: 86 of the
+  121 registry entries name one (2026-12-08). Of the other 35, one is a
+  duplicate, two answered the crawler 429 (CN, AMETEK), two bar the search in
+  robots.txt, five are sites whose `/search/` shows no result list, one listed
+  no postings that day, and the rest name a page that is no Recruiting
+  Marketing site, or none at all. A site that names no place in its rows (City
+  of Toronto, City of Ottawa, IESO, and City of Edmonton on Taleo) is stored
+  with a country and no province or city: the registry has no field for an
+  employer's one place yet. iCIMS portals that send their search to the
   employer's own site are not covered.
 - **A list that shifts while it is paged** (a posting removed between two page
   requests) is invisible to the paged adapters, unlike Oracle's changing count.
@@ -2085,6 +2256,17 @@ Unfinished or deliberately not done, as of 2026-10-26:
   there goes unseen. A site that asks for more than 10 s is paced at 10 s unless
   its adapter passes the longer interval as `rate_limit`, as Jibe does for a
   delay of up to a minute.
+- **Places.** In the listing-only crawl of 2026-12-08 (251,676 US and Canadian
+  postings from the 893 boards that answered), 172 Canadian and 4,251 US
+  postings named a place the parser gave no province or state, down from 3,105
+  and 18,060 before `city_regions.json`. Most of the rest are a hospital
+  system's building names and towns two states share. A posting open in both
+  countries is filed under Canada with the city and state of its first
+  location, which is a US one on 128 of them, and "CA - Edmonton" still reads
+  the code as California.
+- **Workday from GitHub's addresses** has not been tried since the bot check
+  was met on 2026-12-08 (see "Workday's bot check"). The first `Ingest` runs
+  say whether two tenants at once passes there: read `boards_blocked`.
 - **Fields nothing fills:** `remote_scope`, `salary_is_estimated`, `expires_at`
   and `scraped_jobs.consecutive_failures`. `ATSJob` has no field for them, so
   Job Bank's "advertised until" and USAJOBS' close dates are lost.

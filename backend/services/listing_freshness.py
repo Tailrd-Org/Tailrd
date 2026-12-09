@@ -483,15 +483,16 @@ def location_derived_fields(location: str, board_country: str = "", *, hint: str
     location says, else ``fallback``).
 
     The parse gets the country positive evidence names (the board's, else
-    na_location's reading of the location, never the fallback), so PwC's
-    "CA-San Francisco" is San Francisco, California. A location that names
+    the one the location itself states, never the fallback), so PwC's
+    "CA-San Francisco" is San Francisco, California, and a bare "Burlington"
+    on a board with no country is given no province. A location that names
     no place (Workday's "3 Locations") takes its city, region and
     location_search from the path ``hint`` ("Toronto-ON"), so the city
     filter finds it."""
     from backend.services.location_parser import hint_location_fields, location_fields
-    from backend.services.na_location import CA, US, hint_region, job_country, region_of
+    from backend.services.na_location import CA, US, hint_region, job_country, stated_country
 
-    evidence = board_country or region_of(location or "")
+    evidence = board_country or stated_country(location or "")
     fields = location_fields(location or "", evidence if evidence in (US, CA) else "")
     if not fields["location_search"] and hint:
         fields.update(hint_location_fields(hint, hint_region(hint) or board_country))

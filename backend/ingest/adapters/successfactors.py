@@ -18,6 +18,17 @@ page holds, and each row is a ``tr.data-row`` with ``td.colTitle`` (the link),
 (``colDepartment``, ``colFacility``, ``colShifttype``). The posting page holds
 the description in ``span.jobdescription``.
 
+A newer layout answers the same address with a list of tiles where the table
+was. A ``li.job-tile`` holds the same link, and its fields in blocks named
+``job-{id}-{screen}-section-{field}-value``, once for each of three screen
+sizes, and "Showing 1 to 25 of 45 Jobs" is the count. The page's own "More
+Search Results" button loads the next tiles by script; the address above
+answers the same ``startrow``, so both layouts are walked the same way.
+
+One site may carry several brands, each with its own path prefix
+(``/bell/job/...`` and ``/Best-Buy-Express/job/...`` on ``jobs.bce.ca``). The
+search without a prefix lists them all.
+
 There is no ``check_alive`` and no claimed URL, on purpose. The sites sit on employers'
 domains, so a posting URL can only be recognised by its shape, and a shape also fits
 other sites; the generic page check in ``platform_liveness`` already reads this product's
@@ -73,10 +84,18 @@ _PHONE_DATE_RE = re.compile(r"<span\b[^>]*class=\"[^\"]*\bjobDate\b[^\"]*\"[^>]*
 # "Results <b>26 - 35</b> of <b>35</b>", in the site's language ("Resultats 1 - 20 sur 32").
 _COUNT_RE = re.compile(
     r"class=\"paginationLabel\"[^>]*>[^<]*<b>\s*(\d[\d,]*)\s*[-–]\s*(\d[\d,]*)\s*</b>[^<]*<b>\s*(\d[\d,]*)\s*</b>", re.I)
+# The newer layout: a tile for each posting, its fields repeated for each screen size.
+_TILE_RE = re.compile(r"<li\b[^>]*class=\"[^\"]*\bjob-tile\b[^\"]*\"[^>]*>(.*?)</li>", re.S | re.I)
+_TILE_FIELD_RE = re.compile(r"id=\"job-\d+-[a-z]+-section-([A-Za-z0-9]+)-value\"[^>]*>(.*?)</div>", re.S | re.I)
+# "Showing 1 to 25 of 45 Jobs". Past the first page the sentence stops adding up
+# ("Showing 26 to 20 of 45 Jobs"), so only its last number is read, as the count.
+_TILE_COUNT_RE = re.compile(r"id=\"tile-search-results-label\"[^>]*>([^<]*)<", re.I)
 _MORE_LOCATIONS_RE = re.compile(r"\s*\+\s*\d+\s+more\W*$", re.I)
 _EMPTY_RE = re.compile(r"no open positions|aucun poste", re.I)
-_JOB_PATH_RE = re.compile(r"^/job/[^/]+/(\d+)/?$")
+# "/job/{words}/{id}/", after the brand's own prefix on a site that carries several.
+_JOB_PATH_RE = re.compile(r"^(?:/[^/]+)?/job/[^/]+/(\d+)/?$")
 _TAGS_RE = re.compile(r"<[^>]+>")
+_DATE_LAYOUTS = ("%b %d, %Y", "%d %b %Y")  # "Dec 8, 2026", and "8 Dec 2026" on a site that writes the day first
 _SPAN_TAG_RE = re.compile(r"<(/?)span\b[^>]*>", re.I)
 # "Toronto, ON, CA" or "Toronto, ON, CA, M1K5L1": the country comes after the region, then maybe a postal code.
 _PLACE_RE = re.compile(r"^(.*?,\s*[A-Za-z]{2}),\s*(CA|US)(?:,\s*[A-Za-z0-9 -]{3,10})?$")
@@ -128,14 +147,39 @@ def _place(text: str) -> str:
 
 
 def _posted(value: str) -> datetime.datetime | None:
-    try:
-        return datetime.datetime.strptime(value.strip(), "%b %d, %Y").replace(tzinfo=datetime.timezone.utc)
-    except ValueError:
-        return None
+    for layout in _DATE_LAYOUTS:
+        try:
+            return datetime.datetime.strptime(value.strip(), layout).replace(tzinfo=datetime.timezone.utc)
+        except ValueError:
+            continue
+    return None
 
 
 def _page_url(host: str, start: int) -> str:
     return f"https://{host}/search/?q=&sortColumn=referencedate&sortDirection=desc&startrow={start}"
+
+
+def _count(body: str) -> int | None:
+    """How many postings the page says the site holds, or None when it does not say."""
+    counted = _COUNT_RE.search(body)
+    if counted:
+        return int(counted.group(3).replace(",", ""))
+    sentence = _TILE_COUNT_RE.search(body)
+    numbers = re.findall(r"\d[\d,]*", sentence.group(1)) if sentence else []
+    return int(numbers[-1].replace(",", "")) if numbers else None
+
+
+def _fields(row: str) -> dict[str, str]:
+    """A posting's fields by name: a table row's cells, or a tile's blocks. One
+    screen size of a tile may show a field another leaves out (the Region of
+    Waterloo's place is only in the tablet and phone blocks), so the first value
+    a name has is the one kept."""
+    fields = {name.lower(): _text(value) for name, value in _CELL_RE.findall(row)}
+    for name, value in _TILE_FIELD_RE.findall(row):
+        value = _text(value)
+        if value:
+            fields.setdefault(name.lower(), value)
+    return fields
 
 
 def _to_job(row: str, host: str, slug: str, company_name: str) -> ATSJob | None:
@@ -149,11 +193,14 @@ def _to_job(row: str, host: str, slug: str, company_name: str) -> ATSJob | None:
     title = _text(link.group(2))
     if not match or not title:
         return None
-    cells = {name.lower(): _text(value) for name, value in _CELL_RE.findall(row)}
+    cells = _fields(row)
     if not cells.get("location"):
         # A site without a location column puts it in the title cell, for phones.
         phone = _PHONE_LOCATION_RE.search(row)
         cells["location"] = _text(phone.group(1)) if phone else ""
+    if not cells["location"]:
+        # Canada Post's tiles give the place as a city and a province.
+        cells["location"] = ", ".join(part for part in (cells.get("city"), cells.get("state")) if part)
     if not cells.get("date"):
         phone_date = _PHONE_DATE_RE.search(row)
         cells["date"] = _text(phone_date.group(1)) if phone_date else ""
@@ -170,7 +217,7 @@ def _to_job(row: str, host: str, slug: str, company_name: str) -> ATSJob | None:
         location=location,
         url=f"https://{host}{path}",
         posted_date=_posted(cells["date"]),
-        department=cells.get("department", ""),
+        department=cells.get("department") or cells.get("dept", ""),
         work_type=work_type,
         external_id=f"{PLATFORM}:{slug}:{match.group(1)}",
         employment_type=shift if _only_words(shift) else "",
@@ -217,9 +264,8 @@ async def list_jobs(client: httpx.AsyncClient, slug: str, company_name: str, *,
         if (response.url.host or "").lower() != host:
             raise RuntimeError(f"successfactors/{slug}: {host} sends its job search to {response.url.host}")
         body = response.text
-        rows = _ROW_RE.findall(body)
-        counted = _COUNT_RE.search(body)
-        count = int(counted.group(3).replace(",", "")) if counted else None
+        rows = _ROW_RE.findall(body) or _TILE_RE.findall(body)
+        count = _count(body)
         if not rows:
             if page == 0:
                 if count:

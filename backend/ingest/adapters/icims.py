@@ -12,9 +12,10 @@ visitor's browser does:
   block (``fetch_job`` and ``check_alive`` read it). A posting that is gone
   answers 410.
 
-The labels differ from one employer to the next ("Job Locations" or "Location",
-"Category" or "Department/Unit", "Position Type" or "Job Type"), so fields are
-matched by label name and everything unknown is ignored.
+The labels differ from one employer to the next ("Job Locations", "Location",
+"Location : Location" or "Job City"; "Category" or "Department/Unit";
+"Position Type" or "Job Type"), so fields are matched by label name and
+everything unknown is ignored.
 
 This is HTML, so it asks robots.txt first and stops when the portal says no.
 A portal whose search redirects to the employer's own site (a Radancy or Jibe
@@ -76,9 +77,13 @@ _CODED_PLACE_RE = re.compile(r"^(US|CA)-(?:([A-Z]{2})-)?(.+)$")
 _COUNTRY_NAMES = {"US": "United States", "CA": "Canada"}
 
 # Labels (lowercased, colon and spaces trimmed) by what they mean.
-_LOCATION = ("location", "locations", "job location", "job locations", "primary location")
+_LOCATION = ("location : location", "location", "locations", "job location", "job locations",
+             "primary location")
+# A label one portal uses for the place and another for a field of work: it is
+# the place only when its value is a coded one ("US-TX-Abilene").
+_PLACE_WHEN_CODED = ("area",)
 _MORE_LOCATIONS = ("additional locations", "additional location", "other locations")
-_CITY, _STATE, _COUNTRY = ("city",), ("state/province", "state", "province"), ("country",)
+_CITY, _STATE, _COUNTRY = ("city", "job city"), ("state/province", "state", "province"), ("country",)
 _DEPARTMENT = ("category", "job category", "department", "department/unit", "division",
                "job function", "function", "program")
 _COMMITMENT = ("position type", "job type", "type", "full/part time", "full-time/part-time",
@@ -171,6 +176,22 @@ def _first(fields: dict[str, str], labels) -> str:
     return next((fields[label] for label in labels if fields.get(label)), "")
 
 
+def _location(fields: dict[str, str]) -> str:
+    """Where the card says the job is. A coded place ("US-TX-Abilene") is the
+    most exact thing a portal shows, so it is read first, whichever label
+    carries it: Rural King also shows the town typed out with no state, and
+    Enterprise's "Job Locations" names a branch ("Albany International
+    Airport (ALB)") beside the coded "Area". Then the location labels as
+    written, then city, state and country."""
+    coded = next((fields[label] for label in _LOCATION + _PLACE_WHEN_CODED
+                  if _CODED_PLACE_RE.match(fields.get(label, "").strip())), "")
+    location = _places(coded or _first(fields, _LOCATION))
+    if not location:
+        location = ", ".join(part for part in (_first(fields, _CITY), _first(fields, _STATE),
+                                               _first(fields, _COUNTRY)) if part)
+    return location
+
+
 def _commitment(fields: dict[str, str]) -> str:
     """Every commitment word the card gives, so "Internship" or "Student" is not
     lost behind "Full Time"."""
@@ -207,10 +228,7 @@ def _to_job(card: str, base: str, slug: str, company_name: str) -> ATSJob | None
     if not title:
         return None
     fields = _fields(card)
-    location = _places(_first(fields, _LOCATION))
-    if not location:
-        location = ", ".join(part for part in (_first(fields, _CITY), _first(fields, _STATE),
-                                               _first(fields, _COUNTRY)) if part)
+    location = _location(fields)
     more = _first(fields, _MORE_LOCATIONS)
     return ATSJob(
         title=title,

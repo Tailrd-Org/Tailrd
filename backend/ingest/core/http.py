@@ -17,13 +17,20 @@ The spec's scraping conduct, in one place so no adapter can forget a part:
 - robots.txt is read once per host per process, and once read, its
   Crawl-delay for us paces every request to that site (up to
   MAX_CRAWL_DELAY) whatever rate the caller asked for.
+- A bot check is the site saying no, and is taken as that: the request is not
+  repeated (raise_for_challenge raises SiteChallenge), and a site that
+  answers CHALLENGE_STREAK requests in a row with one is left alone for the
+  rest of the run (raise_if_blocked). The site is the zone: Workday gives
+  every tenant a host of its own on one network (ZONES), and its bot check
+  answers for all of them.
 
 Nothing here logs in, solves or dodges a bot check, or drives a browser: a
 source that blocks us is disabled and recorded, never worked around.
 
 Tests replace ``_sleep`` (and ``_now``) to skip or record waits; pacing sleeps
 once per request, so a sleep that returns at once never spins. They reset
-``_next_slot`` and ``_robots`` to start from a clean process.
+``_next_slot``, ``_robots``, ``_challenges`` and ``_blocked_until`` to start
+from a clean process.
 """
 
 from __future__ import annotations
@@ -59,14 +66,43 @@ MAX_RETRY_AFTER = 60.0
 # passes it as its rate_limit (Jibe takes up to a minute).
 MAX_CRAWL_DELAY = 10.0
 
+# Sites whose boards each have a host of their own on one network, behind one
+# bot check. For a challenge, and for the runner's --per-zone
+# (pipeline.crawl_boards), every host under one of these is the same site.
+ZONES = ("myworkdayjobs.com", "myworkdaysite.com")
+# A zone that answers this many requests in a row with its bot check is left
+# alone for CHALLENGE_HOLD_SECONDS, longer than a run lasts: its boards still
+# queued end as blocked without a request, and the next run asks again.
+CHALLENGE_STREAK = 3
+CHALLENGE_HOLD_SECONDS = 6 * 3600.0
+
 # host -> time.monotonic() before which no request to it may start.
 _next_slot: dict[str, float] = {}
+# zone -> bot checks it answered in a row, and zone -> time.monotonic()
+# before which it is not asked again.
+_challenges: dict[str, int] = {}
+_blocked_until: dict[str, float] = {}
 # One lock per host (and per host's robots.txt). asyncio locks bind to the
 # loop that first waits on them, so the table starts over when the loop changes.
 _locks: dict[str, asyncio.Lock] = {}
 _locks_loop: Optional[asyncio.AbstractEventLoop] = None
 # origin -> parsed robots.txt, or None when it could not be fetched (allow).
 _robots: dict[str, Optional[urllib.robotparser.RobotFileParser]] = {}
+
+
+class SiteChallenge(Exception):
+    """A site answered with its bot check instead of data, or is being left
+    alone after answering several requests that way (``status`` is then
+    None). It is no fault of the board that was asked for: nothing retries
+    it, and it does not count against the board's breaker."""
+
+    def __init__(self, zone: str, status: Optional[int] = None):
+        self.zone, self.status = zone, status
+        if status is None:
+            message = f"{zone} is left alone for now: it answered with a bot check"
+        else:
+            message = f"{zone} answered with a bot check (HTTP {status}, cf-mitigated: challenge)"
+        super().__init__(message)
 
 
 def _now() -> float:
@@ -165,6 +201,51 @@ async def _read_robots(client: httpx.AsyncClient,
     rules = urllib.robotparser.RobotFileParser()
     rules.parse(response.text.splitlines())
     return rules
+
+
+def zone(url) -> str:
+    """The site a URL, or a bare host, belongs to: its ZONES entry when it
+    has one, else its host."""
+    text = str(url or "")
+    host = _host(text) if "://" in text else text.split("/", 1)[0].lower()
+    for name in ZONES:
+        if host == name or host.endswith("." + name):
+            return name
+    return host
+
+
+def raise_if_blocked(url) -> None:
+    """Raise SiteChallenge when the URL's zone is being left alone, so the
+    caller sends it nothing."""
+    name = zone(url)
+    until = _blocked_until.get(name)
+    if until is None:
+        return
+    if _now() < until:
+        raise SiteChallenge(name)
+    del _blocked_until[name]
+
+
+def raise_for_challenge(response: httpx.Response, url=None) -> None:
+    """Raise SiteChallenge when ``response`` is a site's bot check: Cloudflare
+    marks its challenge page ``cf-mitigated: challenge`` whatever the status
+    (Workday's comes as a 429). CHALLENGE_STREAK of them in a row from one
+    zone, and the zone is left alone for CHALLENGE_HOLD_SECONDS; any other
+    answer from it starts the count again. ``url`` is the request's, for a
+    response that does not carry its request."""
+    name = zone(url if url is not None else response.request.url)
+    if response.headers.get("cf-mitigated", "").strip().lower() != "challenge":
+        _challenges.pop(name, None)
+        return
+    count = _challenges.get(name, 0) + 1
+    if count >= CHALLENGE_STREAK:
+        _challenges.pop(name, None)
+        _blocked_until[name] = _now() + CHALLENGE_HOLD_SECONDS
+        logger.warning("%s answered %d requests in a row with a bot check; leaving it alone "
+                       "for %.0f hours", name, count, CHALLENGE_HOLD_SECONDS / 3600)
+    else:
+        _challenges[name] = count
+    raise SiteChallenge(name, response.status_code)
 
 
 def _crawl_delay(url) -> float:

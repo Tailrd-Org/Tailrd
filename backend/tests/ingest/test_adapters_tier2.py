@@ -760,6 +760,69 @@ async def test_icims_reads_a_relative_date_with_its_stamp_and_labels_with_colons
 
 
 @pytest.mark.asyncio
+async def test_icims_reads_the_place_under_a_location_location_label(clock):
+    """McCarthy Tetrault files the place under "Location : Location"
+    ("CA-QC-Montreal"), a label the adapter did not know: on 2026-12-08 the
+    portal listed 72 postings and 71 were dropped for having no place. A
+    posting's other offices still travel as the hint, and a card with no place
+    has none."""
+    server = IcimsServer({0: fixture_text("icims_mccarthy_search.html")})
+    jobs, _, _ = await icims_list(server, "careers-mccarthyca", "McCarthy Tetrault",
+                                  {"host": "careers-mccarthyca.icims.com"})
+    assert [(job.location, job.location_hint) for job in jobs] == [
+        ("Montreal, QC, Canada", ""),
+        ("Montreal, QC, Canada", "Vancouver, BC, Canada; Toronto, ON, Canada"),
+        ("", ""),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_icims_a_coded_place_wins_over_the_same_place_typed_out(clock):
+    """Rural King shows both: "Location : Location" ("US-PA-Altoona") and a
+    "Location" somebody typed ("Altoona": no state on 12 of a page's 20 cards).
+    The coded one names the state and the country."""
+    server = IcimsServer({0: fixture_text("icims_ruralking_search.html")})
+    jobs, _, _ = await icims_list(server, "careers-ruralking", "Rural King",
+                                  {"host": "careers-ruralking.icims.com"})
+    assert [job.location for job in jobs] == ["Chambersburg, PA, United States",
+                                              "Altoona, PA, United States"]
+
+
+@pytest.mark.asyncio
+async def test_icims_a_coded_area_is_the_place_when_job_locations_names_a_branch(clock):
+    """Enterprise's "Job Locations" names the branch ("Abilene", a list of
+    suburbs, "Albany International Airport (ALB)") and its "Area" the place
+    ("US-TX-Abilene"): 1,931 of the portal's 2,770 postings had no readable
+    place on 2026-12-08. An "Area" that is not a coded place is never read as
+    one, since a portal may use the label for a field of work."""
+    server = IcimsServer({0: fixture_text("icims_erac_search.html")})
+    jobs, _, _ = await icims_list(server, "us-erac", "Enterprise Holdings", {"host": "us-erac.icims.com"})
+    assert [job.location for job in jobs] == [
+        "Abilene, TX, United States", "Akron, OH, United States", "Albany, NY, United States"]
+    assert jobs[0].title == "Management Trainee"
+
+    def card(fields: str) -> str:
+        return ('<span class="sr-only field-label">Area</span><span>Finance</span>'
+                '<a href="https://x.icims.com/jobs/7/analyst/job" class="iCIMS_Anchor"><h3>Analyst</h3></a>'
+                f"<dl>{fields}</dl>")
+
+    typed = card("<dt>Job Locations</dt><dd><span>US-MO-St. Louis</span></dd>")
+    assert icims._to_job(typed, "https://x.icims.com", "x", "X").location == "St. Louis, MO, United States"
+    assert icims._to_job(card(""), "https://x.icims.com", "x", "X").location == ""
+
+
+@pytest.mark.asyncio
+async def test_icims_reads_a_job_city_label(clock):
+    """North American Construction Group: "Job City" ("Fort McMurray, AB") is
+    the only place on a card, and all 113 postings were dropped for having no
+    place on 2026-12-08. A card without it has none."""
+    server = IcimsServer({0: fixture_text("icims_nacg_search.html")})
+    jobs, _, _ = await icims_list(server, "nacg", "North American Construction Group",
+                                  {"host": "careers-nacg.icims.com"})
+    assert [job.location for job in jobs] == ["Fort McMurray, AB", "Acheson, AB", ""]
+
+
+@pytest.mark.asyncio
 async def test_icims_an_empty_first_page_is_never_called_complete(clock):
     """A search page with the form and no cards looks the same whether the portal has
     no postings or its search hiccuped; nothing is retired on it."""
@@ -1532,6 +1595,7 @@ ROGERS = {"host": "jobs.rogers.com"}
 SF_ROBOTS = fixture_text("successfactors_robots.txt")  # the real file: it bars the apply, alert and error pages
 FULL_ROW = re.compile(r"<tr\b[^>]*data-row[^>]*>.*?</tr>", re.S)
 ROGERS_JOB = "/job/London-Civil-Specialist-ON/1424344000/"
+FULL_TILE = re.compile(r"<li\b[^>]*job-tile\b[^>]*>.*?</li>", re.S)
 
 
 class SfServer:
@@ -1579,6 +1643,25 @@ def sf_pages(size: int, total: int | None = None) -> dict[int, str]:
     rows = sf_rows()
     total = len(rows) if total is None else total
     return {start: sf_page(rows[start:start + size], start, total) for start in range(0, len(rows), size)}
+
+
+def sf_tiles() -> list[str]:
+    """Six distinct real tiles: Canada Post's two, the City of Toronto's two and
+    the Region of Waterloo's two."""
+    return [tile for name in ("canadapost", "toronto", "waterloo")
+            for tile in FULL_TILE.findall(fixture_text(f"successfactors_tiles_{name}.html"))]
+
+
+def sf_tile_page(tiles: list[str], first: int, total: int, label: bool = True) -> str:
+    """A page of the tile layout as the sites build it. Past the first page the
+    sentence stops adding up, and so does this one: the City of Toronto's second
+    page of 45 read "Showing 26 to 20 of 45 Jobs" on 2026-12-08, the 20 being the
+    tiles on it. Only the last number is the count."""
+    shown = (f'<span id="tile-search-results-label">Showing {first + 1} to {len(tiles)} of {total} Jobs</span>'
+             if label else "")
+    return (f'<html><body><div class="job-tile-result-container" role="region">{shown}'
+            f'<ul id="job-tile-list" class="container job-list" data-per-page="25" '
+            f'data-record-returned="{len(tiles)}">{"".join(tiles)}</ul></div></body></html>')
 
 
 async def sf_list(server, slug="rogers", company="Rogers Communications", config=ROGERS, **kwargs):
@@ -1647,6 +1730,89 @@ async def test_successfactors_reads_the_count_in_the_sites_language(clock):
     assert (len(jobs), complete, total) == (4, False, 32)
     assert jobs[0].title == "Gestionnaire technique réseau"
     assert (jobs[0].location, jobs[0].department, jobs[0].posted_date) == ("Mont-Royal, QC", "Siège Social", None)
+
+
+@pytest.mark.asyncio
+async def test_successfactors_reads_postings_whose_path_starts_with_a_brand(clock):
+    """Bell: one site carries several brands, and a posting's path starts with
+    its own ("/bell/job/...", "/Best-Buy-Express/job/...")."""
+    server = SfServer({0: fixture_text("successfactors_search_bell.html")})
+    jobs, complete, total = await sf_list(server, "bell", "Bell", {"host": "jobs.bce.ca"})
+    assert (len(jobs), complete, total) == (4, False, 106)
+    first = jobs[0]
+    assert first.title == "Store Manager (Mall), Galeries Terrebonne"
+    assert first.url == ("https://jobs.bce.ca/bell/job/Terrebonne-Store-Manager-%28Mall%29%2C-Galeries-"
+                         "Terrebonne-QC/1456786900/")
+    assert first.detail_ref == "/bell/job/Terrebonne-Store-Manager-%28Mall%29%2C-Galeries-Terrebonne-QC/1456786900/"
+    assert first.external_id == "successfactors:bell:1456786900"
+    assert (first.location, first.department) == ("Terrebonne, QC, Canada", "Retail")
+    assert first.posted_date.date().isoformat() == "2026-12-08"
+    assert jobs[3].url == ("https://jobs.bce.ca/Best-Buy-Express/job/Yellowknife-Retail-Sales-Associate%2C-"
+                           "Stanton-Medical-Centre-NT/1456979300/")
+    assert jobs[3].location == "Yellowknife, NT, Canada"
+
+
+@pytest.mark.asyncio
+async def test_successfactors_reads_a_date_written_day_first(clock):
+    """City of Ottawa: a row holds a title and a date ("8 Dec 2026"), and nothing else."""
+    jobs, _, total = await sf_list(SfServer({0: fixture_text("successfactors_search_ottawa.html")}), "ottawa",
+                                   "City of Ottawa", {"host": "jobs-emplois.ottawa.ca"})
+    assert total == 91
+    assert [(job.title, job.posted_date and job.posted_date.date().isoformat(), job.location) for job in jobs] == [
+        ("Senior Project Manager, Buildings & Parks", "2026-12-08", ""),
+        ("Program Manager, Economic Development", "2026-12-08", ""),
+        ("Special Constable", "2026-12-07", "")]
+    assert jobs[2].url.startswith("https://jobs-emplois.ottawa.ca/city-jobs/job/Ottawa%2C-ON-Special-Constable-")
+
+
+@pytest.mark.asyncio
+async def test_successfactors_reads_the_tiles_of_the_newer_layout(clock):
+    """Canada Post: a list of tiles where the table was, the count in a sentence
+    ("Showing 1 to 20 of 516 Jobs"), the place as a city and a province."""
+    server = SfServer({0: fixture_text("successfactors_tiles_canadapost.html")})
+    jobs, complete, total = await sf_list(server, "canadapost", "Canada Post", {"host": "jobs.canadapost.ca"})
+    assert (len(jobs), complete, total) == (2, False, 516)  # two tiles of a 516-posting board
+    first = jobs[0]
+    assert first.title == "Letter Carrier - Delivery Agent and Postal Clerk"
+    assert first.url == ("https://jobs.canadapost.ca/job/Saint-Hyacinthe-Letter-Carrier-Delivery-Agent-and-"
+                         "Postal-Clerk-QC/607926417/")
+    assert first.detail_ref == "/job/Saint-Hyacinthe-Letter-Carrier-Delivery-Agent-and-Postal-Clerk-QC/607926417/"
+    assert first.external_id == "successfactors:canadapost:607926417"
+    assert first.location == "Saint-Hyacinthe, QC"
+    assert first.posted_date.date().isoformat() == "2026-12-09"
+    assert (first.work_type, first.department, first.employment_type) == ("On Site", "", "")
+    assert (jobs[1].title, jobs[1].location) == ("Letter Carrier - Delivery Agent", "Terrace, BC")
+    assert {r.headers["user-agent"] for r in server.requests} == {UA}
+
+
+@pytest.mark.asyncio
+async def test_successfactors_a_tile_gives_its_fields_once_for_each_screen_size(clock):
+    """Region of Waterloo: the desktop block of a tile shows a city and a
+    department, the tablet and phone blocks the whole place ("Kitchener, ON, CA")."""
+    jobs, _, total = await sf_list(SfServer({0: fixture_text("successfactors_tiles_waterloo.html")}), "waterloo",
+                                   "Region of Waterloo", {"host": "careers.regionofwaterloo.ca"})
+    assert total == 21
+    assert [(job.title, job.location, job.department) for job in jobs] == [
+        ("Prosecutions Clerk", "Kitchener, ON, Canada", "Prosecutions"),
+        ("Student, Caseworker (Child Care Subsidy)", "Kitchener, ON, Canada", "Child Care Subsidy B")]
+    assert jobs[0].url == "https://careers.regionofwaterloo.ca/RoW/job/Kitchener-Prosecutions-Clerk-ON/608733017/"
+    assert jobs[0].posted_date is None  # this site shows no date
+
+
+@pytest.mark.asyncio
+async def test_successfactors_a_tile_that_names_no_place_is_listed_without_one(clock):
+    """City of Toronto: a tile holds a job stream, a position type and a date. The
+    registry's country is what places these postings."""
+    jobs, _, total = await sf_list(SfServer({0: fixture_text("successfactors_tiles_toronto.html")}), "toronto",
+                                   "City of Toronto", {"host": "jobs.toronto.ca"})
+    assert total == 45
+    first = jobs[0]
+    assert (first.title, first.location) == ("Solid Waste Collection Operator (DZ Licence Required)", "")
+    assert (first.department, first.employment_type) == ("Operations & Maintenance", "Full-time")
+    assert first.posted_date.date().isoformat() == "2026-12-09"
+    assert first.url == ("https://jobs.toronto.ca/jobsatcity/job/TORONTO-Solid-Waste-Collection-Operator-"
+                         "%28DZ-Licence-Required%29-ON-M9C-2Y2/598508217/")
+    assert (jobs[1].title, jobs[1].department) == ("AUTOMOTIVE MECHANIC 2", "Trades")
 
 
 def test_successfactors_place_text_is_spelled_out():
@@ -1751,6 +1917,45 @@ async def test_successfactors_a_server_that_ignores_startrow_is_stopped_and_inco
 
 
 @pytest.mark.asyncio
+async def test_successfactors_pages_through_a_tile_site_by_startrow(clock):
+    tiles = sf_tiles()
+    server = SfServer({0: sf_tile_page(tiles[:4], 0, 6), 4: sf_tile_page(tiles[4:], 4, 6)})
+    jobs, complete, total = await sf_list(server)
+    assert server.starts() == [0, 4]  # the count ends the walk: no third request
+    assert (len(jobs), complete, total) == (6, True, 6)
+    assert len({job.external_id for job in jobs}) == 6
+
+
+@pytest.mark.asyncio
+async def test_successfactors_a_tile_site_that_counts_more_than_it_lists_is_incomplete(clock):
+    tiles = sf_tiles()
+    server = SfServer({0: sf_tile_page(tiles[:4], 0, 9), 4: sf_tile_page(tiles[4:], 4, 9)})
+    jobs, complete, total = await sf_list(server)
+    assert server.starts() == [0, 4, 6]
+    assert (len(jobs), complete, total) == (6, False, 9)
+
+
+@pytest.mark.asyncio
+async def test_successfactors_a_tile_it_cannot_read_makes_the_board_incomplete(clock):
+    tiles = sf_tiles()[:3]
+    tiles[1] = tiles[1].replace("jobTitle-link", "jobTitle")  # a tile whose title is no link
+    jobs, complete, total = await sf_list(SfServer({0: sf_tile_page(tiles, 0, 3)}))
+    assert (len(jobs), complete, total) == (2, False, 3)
+
+
+@pytest.mark.asyncio
+async def test_successfactors_a_tile_site_without_its_count_cannot_be_called_complete(clock):
+    jobs, complete, total = await sf_list(SfServer({0: sf_tile_page(sf_tiles()[:3], 0, 3, label=False)}))
+    assert (len(jobs), complete, total) == (3, False, 0)
+
+
+@pytest.mark.asyncio
+async def test_successfactors_a_tile_page_that_counts_postings_but_shows_none_raises(clock):
+    with pytest.raises(RuntimeError, match="counts 516 postings in a layout this adapter does not read"):
+        await sf_list(SfServer({0: sf_tile_page([], 0, 516)}))
+
+
+@pytest.mark.asyncio
 async def test_successfactors_a_maintenance_page_in_the_middle_of_the_walk_is_incomplete(clock):
     pages = {0: sf_page(sf_rows()[:3], 0, 8), 3: "<html><body>Service temporarily unavailable</body></html>"}
     jobs, complete, total = await sf_list(SfServer(pages))
@@ -1835,6 +2040,16 @@ async def test_successfactors_fetch_job_reads_the_description_span_with_its_nest
 
 
 @pytest.mark.asyncio
+async def test_successfactors_fetch_job_reads_a_posting_under_a_brand(clock):
+    path = "/Best-Buy-Express/job/Yellowknife-Retail-Sales-Associate-NT/1456979300/"
+    server = SfServer(jobs={path: (200, fixture_text("successfactors_job_rogers.html"))})
+    async with client_for(server) as client:
+        result = await successfactors.fetch_job(client, "bell", path, config={"host": "jobs.bce.ca"})
+    assert result["description"].startswith("Our Technology team wakes up every day")
+    assert [r.url.path for r in server.requests] == ["/robots.txt", path]
+
+
+@pytest.mark.asyncio
 async def test_successfactors_fetch_job_is_empty_when_there_is_nothing_to_read(clock):
     server = SfServer(jobs={
         "/job/A-Gone-ON/100000001/": (404, ""), "/job/B-Gone-ON/100000002/": (410, ""),
@@ -1849,7 +2064,8 @@ async def test_successfactors_fetch_job_is_empty_when_there_is_nothing_to_read(c
         with pytest.raises(httpx.HTTPStatusError):
             await successfactors.fetch_job(client, "rogers", "/job/E-Forbidden-ON/100000005/", config=ROGERS)
         before = len(server.requests)
-        for ref in ("", "/search/", "https://elsewhere.example/job/x/123456789/"):
+        for ref in ("", "/search/", "https://elsewhere.example/job/x/123456789/",
+                    "/one/two/job/x/123456789/", "/bell/jobs/x/123456789/", "/bell/job/123456789/"):
             assert await successfactors.fetch_job(client, "rogers", ref, config=ROGERS) == {}
         assert len(server.requests) == before
 

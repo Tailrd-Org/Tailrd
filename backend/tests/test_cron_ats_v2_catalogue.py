@@ -241,3 +241,150 @@ def test_the_student_catalogue_is_the_registry_cron_ats_crawled_before_v2():
     assert keys == catalogue
     assert {platform for platform, _slug, _name in boards} <= company_registry.SUPPORTED_PLATFORMS
     assert keys < {f"{platform}:{slug}" for platform, slug, _name in company_registry.load_companies()}
+
+
+def test_a_board_that_moved_is_followed_and_one_that_is_gone_or_barred_is_off():
+    """Each checked against its own API on 2026-12-08. Anyscale and Iterable
+    moved to Ashby, and Axiom's Ashby board was renamed: the catalogue follows
+    them, as it followed HubSpot. A board that answers 404 or cannot be read,
+    and one whose robots.txt bars its job search, is off with the reason, so
+    it is not asked every run, and not switched on with the boards the storage
+    budget holds."""
+    entries = {f"{entry['ats_platform']}:{entry['board_slug']}": entry
+               for entry in company_registry._load_raw()}
+    catalogue = company_registry.load_student_catalogue()
+
+    for old, new in (("lever:anyscale", "ashby:anyscale"),
+                     ("greenhouse:iterable", "ashby:iterable"),
+                     ("ashby:axiom", "ashby:axiom-co"),
+                     # These three still answered, with an empty list: the
+                     # employer had moved its postings to another platform.
+                     ("ashby:mercury", "greenhouse:mercury"),
+                     ("greenhouse:thinkific", "ashby:thinkific"),
+                     ("greenhouse:webflow", "ashby:webflow"),
+                     ("lever:shieldai", "ashby:shield"),
+                     ("lever:textnow", "greenhouse:textnowinc")):
+        assert old not in entries and old not in catalogue
+        assert entries[new]["enabled"] and new in catalogue
+        assert "2026-12-08" in entries[new]["notes"]
+
+    # Nasdaq left Workday for Greenhouse too. It was held for the storage
+    # budget and still is, so it comes on with the other held boards.
+    assert "workday:nasdaq" not in entries
+    nasdaq = entries["greenhouse:nasdaq"]
+    assert not nasdaq["enabled"] and "workday_url_template" not in nasdaq
+    assert nasdaq["disabled_reason"].startswith("held: storage budget")
+    assert "2026-12-08" in nasdaq["notes"]
+
+    off = {"ashby:cursor": "404", "greenhouse:xai": "404",
+           "icims:careers-oregonlottery": "job search page",
+           "icims:careers-kimley-horn": "robots.txt", "icims:career-schwab": "robots.txt",
+           "icims:careers-biorad": "robots.txt", "icims:careers-ice": "robots.txt",
+           "icims:careers-sig": "robots.txt", "icims:uscareers-pepsico": "robots.txt"}
+    for key, why in off.items():
+        reason = entries[key]["disabled_reason"]
+        assert not entries[key]["enabled"], key
+        assert why in reason and "2026-12-08" in reason, key
+        assert not reason.startswith("held: storage budget"), key
+
+
+def test_a_board_that_posts_outside_its_country_carries_no_registry_country():
+    """A registry ``country`` files every posting of the board under it and
+    switches the location filter off, so it belongs on a board that posts in
+    one country only. These did not: their own postings (the crawl of
+    2026-12-08) or the research note on the entry name other countries, and
+    Cencora's Cork, McKesson's Mississauga and Hinge Health's Bengaluru jobs
+    were stored as US ones. Without it the location decides, as on every
+    other multinational board. Bon Secours' site is the Irish hospital group:
+    every posting is in Ireland, so the board is off."""
+    entries = {f"{entry['ats_platform']}:{entry['board_slug']}": entry
+               for entry in company_registry._load_raw()}
+    countries = company_registry.load_board_countries()
+
+    for key, home in (("workday:mckesson", "US"), ("workday:myhrabc", "US"),
+                      ("workday:henryschein", "US"), ("ashby:hinge-health", "US"),
+                      ("ashby:openloophealth", "US"), ("greenhouse:prenuvo", "CA"),
+                      ("bamboohr:profoundmedical", "CA"), ("workday:isc", "CA")):
+        assert key not in countries, key
+        assert "country" not in entries[key], key
+        assert entries[key]["hq_country"] == home, key
+        assert "2026-12-08" in entries[key]["notes"], key
+
+    gone = entries["workday:easyservice-bon_secours_careers"]
+    assert not gone["enabled"]
+    assert "Ireland" in gone["disabled_reason"] and "2026-12-08" in gone["disabled_reason"]
+    assert not gone["disabled_reason"].startswith("held: storage budget")
+    # A hospital system that names its sites by building still needs its country.
+    assert countries["workday:hcahealthcare"] == "US"
+
+
+def test_successfactors_and_taleo_boards_name_the_site_their_adapter_reads():
+    """Neither adapter had a board to read: a SuccessFactors entry named SAP's
+    robots-barred back end or the employer's own home page, and no Taleo entry
+    named its career section in a config. On 2026-12-08 each of these was
+    listed through its adapter. The Canadian employers and the US public
+    institutions are on; the US private-sector ones wait with the other
+    boards the storage budget holds."""
+    from backend.ingest.adapters import successfactors, taleo
+
+    raw = company_registry._load_raw()
+    entries = {f"{entry['ats_platform']}:{entry['board_slug']}": entry for entry in raw}
+    sites = [entry for entry in raw if entry["ats_platform"] == "successfactors" and entry.get("config")]
+    on = [entry for entry in sites if entry["enabled"]]
+    held = [entry for entry in sites if not entry["enabled"]]
+
+    assert (len(on), len(held)) == (49, 37)
+    assert all(entry.get("config") for entry in raw
+               if entry["ats_platform"] in ("successfactors", "taleo") and entry["enabled"])
+    for entry in sites:
+        host = successfactors._host(entry["board_slug"], entry["config"])  # raises on SAP's back end
+        assert entry["careers_url"] == f"https://{host}/search/", entry["board_slug"]  # the page the adapter reads
+        assert entry["open_postings_at_verify"] > 0, entry["board_slug"]
+    assert len({entry["config"]["host"] for entry in sites}) == len(sites)  # one site, one board
+    for entry in on:
+        assert entry["hq_country"] == "CA" or entry["sector"] in ("government", "education"), entry["board_slug"]
+        assert "disabled_reason" not in entry and "2026-12-08" in entry["notes"], entry["board_slug"]
+    for entry in held:
+        assert entry["hq_country"] == "US", entry["board_slug"]
+        assert entry["disabled_reason"].startswith("held: storage budget"), entry["board_slug"]
+        assert "2026-12-08" in entry["disabled_reason"], entry["board_slug"]
+
+    for key, host in (("successfactors:jobs.canadapost.ca", "jobs.canadapost.ca"),
+                      ("successfactors:jobs.toronto.ca", "jobs.toronto.ca"),
+                      ("successfactors:novascotiahealth", "jobs.nshealth.ca"),
+                      ("successfactors:28745P", "jobs.hydroone.com"),
+                      ("successfactors:duke", "careers.duke.edu")):
+        assert entries[key]["enabled"] and entries[key]["config"] == {"host": host}, key
+    # An older list had filed these four Canadian employers as US technology firms.
+    for key, sector in (("successfactors:rogers", "telecom_media"), ("successfactors:telus", "telecom_media"),
+                        ("successfactors:bell", "telecom_media"), ("successfactors:scotiabank", "finance_banking")):
+        assert entries[key]["enabled"], key
+        assert (entries[key]["hq_country"], entries[key]["sector"]) == ("CA", sector), key
+    # A tile that names no place needs the board's country to be kept at all.
+    for key in ("successfactors:ieso", "successfactors:jobs.bctransit.com", "successfactors:jobs.toronto.ca",
+                "successfactors:jobs-emplois.ottawa.ca"):
+        assert entries[key]["country"] == "CA", key
+    # One site entered twice is one board.
+    twin = entries["successfactors:cmhcschl"]
+    assert not twin["enabled"] and "config" not in twin
+    assert "successfactors:careers.cmhc-schl.gc.ca" in twin["disabled_reason"]
+    assert entries["successfactors:careers.cmhc-schl.gc.ca"]["enabled"]
+    # A site that answers the crawler 429, and one whose robots.txt bars the search, stay off.
+    for key, why in (("successfactors:cn", "429"), ("successfactors:ametek", "429"),
+                     ("successfactors:freeportmcmoran", "robots.txt"), ("successfactors:newyorklife", "robots.txt")):
+        reason = entries[key]["disabled_reason"]
+        assert not entries[key]["enabled"] and "config" not in entries[key], key
+        assert why in reason and "2026-12-08" in reason, key
+        assert not reason.startswith("held: storage budget"), key
+
+    sections = {"taleo:bayshore": ("bayshore.taleo.net", "bs_ex"), "taleo:edmonton-1": ("edmonton.taleo.net", "1"),
+                "taleo:edmonton-epl-ext": ("edmonton.taleo.net", "epl-ext"), "taleo:humber": ("humber.taleo.net", "hbr_ex")}
+    assert {key for key, entry in entries.items() if key.startswith("taleo:") and entry["enabled"]} == set(sections)
+    for key, section in sections.items():
+        entry = entries[key]
+        assert taleo._board(entry["board_slug"], entry["config"])[:2] == section, key
+        assert entry["country"] == "CA" and "2026-12-08" in entry["notes"], key
+        assert "disabled_reason" not in entry, key
+    # The older career section layout has no JSON search for the adapter to ask.
+    for key in ("taleo:hhsc", "taleo:albertahs-ahs", "taleo:albertahs-covenant"):
+        assert not entries[key]["enabled"] and "2026-12-08" in entries[key]["disabled_reason"], key

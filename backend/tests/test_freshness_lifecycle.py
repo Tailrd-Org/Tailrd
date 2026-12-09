@@ -715,7 +715,7 @@ class TestDerivedFieldHelpers:
         ("CA-San Francisco", "", "san francisco", "CA"),    # the location says US
         ("NY-New York", "US", "new york", "NY"),
         ("DC-Washington", "US", "washington", "DC"),
-        ("CA-Toronto", "", "toronto", ""),                  # CA is Canada here
+        ("CA-Toronto", "", "toronto", "ON"),                # CA is Canada here
         ("US-NY-New York", "", "new york", "NY"),           # Snowflake
         # No North American evidence: never read as Indiana.
         ("IN-Bengaluru", "", "in-bengaluru", ""),
@@ -725,6 +725,34 @@ class TestDerivedFieldHelpers:
 
         fields = location_derived_fields(location, board_country)
         assert (fields["city"], fields["region"]) == (city, region)
+
+    @pytest.mark.parametrize("city, province", [
+        ("Richmond", "BC"), ("Burlington", "ON"), ("Hamilton", "ON"), ("Windsor", "ON"),
+        ("Victoria", "BC"), ("Waterloo", "ON"),
+    ])
+    def test_a_bare_namesake_city_gets_no_province_the_country_does_not_back(self, city,
+                                                                              province):
+        """Enterprise's "Burlington" and "Richmond" are US towns. Named alone
+        on a board with no registry country, such a city places the row in no
+        country (job_country files a new one under the fallback), so the parse
+        must not file it under Ontario or British Columbia: the row said US
+        and Ontario at once, and the province filter found it."""
+        from backend.services.listing_freshness import location_derived_fields
+
+        fields = location_derived_fields(city)
+        assert (fields["country"], fields["region"], fields["city"]) == ("US", "", city.lower())
+        assert fields["location_search"] == f"|{city.lower()}|"
+        assert [(entry["region"], entry["country"]) for entry in fields["locations_json"]] \
+            == [("", "")]
+        # A stored Canadian value is kept, and still names no province.
+        fields = location_derived_fields(city, current_country="CA")
+        assert (fields["country"], fields["region"]) == ("CA", "")
+        # The registry's country for a one-country board does place it.
+        fields = location_derived_fields(city, "CA")
+        assert (fields["country"], fields["region"]) == ("CA", province)
+        # So does anything beside it that names the country.
+        assert location_derived_fields(f"{city}; Toronto")["region"] == province
+        assert location_derived_fields(f"{city}, Canada")["region"] == province
 
     def test_workday_count_is_placed_by_its_path_hint(self):
         from backend.services.listing_freshness import location_derived_fields
@@ -751,7 +779,8 @@ class TestDerivedFieldHelpers:
         assert fields["country"] == "US"  # the registry's, as before
         # BDO Canada's bare "London" still reads as London, Ontario.
         fields = location_derived_fields("2 Locations", "CA", hint="London")
-        assert (fields["city"], fields["location_search"]) == ("london", "|london|canada|")
+        assert (fields["city"], fields["region"]) == ("london", "ON")
+        assert fields["location_search"] == "|london|on|ontario|canada|"
 
 
 class TestRepairCountry:

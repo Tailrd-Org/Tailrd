@@ -92,6 +92,66 @@ async def test_greenhouse_snapshot_all_urls_includes_filtered_out_jobs():
     assert len(snapshot.all_urls) == 3
 
 
+def _greenhouse_job(number: int, title: str, location: str, offices: list) -> dict:
+    return {"id": number, "title": title, "location": {"name": location},
+            "absolute_url": f"https://boards.greenhouse.io/acme/jobs/{number}",
+            "updated_at": "2026-12-01T10:00:00-05:00", "offices": offices}
+
+
+@pytest.mark.asyncio
+async def test_greenhouse_takes_the_place_from_the_offices_when_the_location_names_none():
+    """Cloudflare's board keeps the work arrangement where the place belongs
+    ("Hybrid", "In-Office", "Distributed") and the place in each posting's
+    offices: on 2026-12-08 all 540 of its postings were dropped as unplaced,
+    its Austin internships with them. The offices give the location then,
+    North American ones first. A location that names a place is kept as it
+    is, and so is one whose offices name no place either."""
+    payload = {"jobs": [
+        _greenhouse_job(1, "Software Engineer Intern (2027) - Austin, TX", "In-Office",
+                        [{"id": 11, "name": "Austin, US", "location": None}]),
+        _greenhouse_job(2, "Systems Engineer", "Hybrid",
+                        [{"id": 12, "name": "Lisbon", "location": "Lisbon, Portugal"},
+                         {"id": 13, "name": "NYC", "location": "New York, NY, United States"}]),
+        _greenhouse_job(3, "Account Executive", "Hybrid",
+                        [{"id": 14, "name": "Amsterdam, Netherlands", "location": None}]),
+        _greenhouse_job(4, "Support Engineer", "Distributed",
+                        [{"id": 15, "name": "Headquarters", "location": None}]),
+        _greenhouse_job(5, "Data Analyst", "Toronto, ON",
+                        [{"id": 16, "name": "London, UK", "location": None}]),
+        _greenhouse_job(6, "Recruiter", "Hybrid", []),
+    ]}
+    transport = FixtureTransport({"boards-api.greenhouse.io": payload})
+    scraper = ATSScraper(filter_entry_level=False, filter_north_america=True)
+    async with httpx.AsyncClient(transport=transport) as client:
+        snapshot = await scraper.scrape_board(client, "greenhouse", "acme", "Acme")
+
+    kept = {job.title: job for job in snapshot.jobs}
+    assert set(kept) == {"Software Engineer Intern (2027) - Austin, TX", "Systems Engineer",
+                         "Data Analyst"}
+    assert kept["Software Engineer Intern (2027) - Austin, TX"].location == "Austin, US"
+    assert kept["Systems Engineer"].location == "New York, NY, United States; Lisbon, Portugal"
+    assert kept["Systems Engineer"].work_type == "Hybrid"  # the listing's own word
+    assert kept["Data Analyst"].location == "Toronto, ON"
+    base = "https://boards.greenhouse.io/acme/jobs/"
+    assert snapshot.rejected == {base + "3": "location",   # Amsterdam is abroad
+                                 base + "4": "unplaced",   # "Headquarters" is no place
+                                 base + "6": "unplaced"}   # no office at all
+    assert len(snapshot.all_urls) == 6
+
+
+@pytest.mark.asyncio
+async def test_greenhouse_keeps_an_unplaced_location_whose_offices_name_no_place():
+    """On a one-country board such a posting is stored, and its location must
+    stay the listing's own word, not "Headquarters"."""
+    payload = {"jobs": [_greenhouse_job(4, "Support Engineer", "Distributed",
+                                        [{"id": 15, "name": "Headquarters", "location": None}])]}
+    transport = FixtureTransport({"boards-api.greenhouse.io": payload})
+    async with httpx.AsyncClient(transport=transport) as client:
+        snapshot = await _unfiltered().scrape_board(client, "greenhouse", "acme", "Acme")
+
+    assert [job.location for job in snapshot.jobs] == ["Distributed"]
+
+
 # ─── Lever ───────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio

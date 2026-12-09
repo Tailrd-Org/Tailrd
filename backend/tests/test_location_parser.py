@@ -261,7 +261,13 @@ def test_pipe_inside_parentheses_is_not_a_separator():
         ("Remote", "")]
     assert [(l.city, l.country) for l in parse_locations(
         "Remote-Friendly (Travel-Required) | San Francisco, CA")] == [
-        ("Remote-Friendly", ""), ("San Francisco", "United States")]
+        ("Remote", ""), ("San Francisco", "United States")]
+
+
+def test_a_slash_inside_parentheses_is_not_a_separator():
+    assert _places("Remote (US/Canada)") == [("Remote", "", "")]
+    assert _places("Remote (US / Canada)") == [("Remote", "", "")]
+    assert _places("Remote (Toronto or Vancouver)") == [("Remote", "", "")]
 
 
 def test_bare_multiword_country_is_a_country_not_a_city():
@@ -281,7 +287,8 @@ def _places(raw, country=""):
     ("MO-St. Louis", "US", [("St. Louis", "MO", "United States")]),
     ("NC-Winston-Salem", "US", [("Winston-Salem", "NC", "United States")]),
     # A leading "CA" is Canada when the evidence says Canada.
-    ("CA-Toronto", "CA", [("Toronto", "", "Canada")]),
+    # (Its province is the gazetteer's: the string names none.)
+    ("CA-Toronto", "CA", [("Toronto", "ON", "Canada")]),
     ("CA-ON - Ontario - Toronto", "CA", [("Toronto", "ON", "Canada")]),
     ("CA-Ontario-Windsor", "CA", [("Windsor", "ON", "Canada")]),
     # Country-prefixed forms (Snowflake, Stripe, CIBC).
@@ -291,8 +298,8 @@ def _places(raw, country=""):
     ("WI-Milwaukee, 411 E Wisconsin Ave Ste 1850", "US",
      [("Milwaukee", "WI", "United States")]),
     ("US-Chicago, US-New York; Canada-Toronto", "US", [
-        ("Chicago", "", "United States"), ("New York", "", "United States"),
-        ("Toronto", "", "Canada")]),
+        ("Chicago", "IL", "United States"), ("New York", "NY", "United States"),
+        ("Toronto", "ON", "Canada")]),
     # SoFi: a prefix starts the next place even before a city we don't know.
     ("NY-New York, FL-Jacksonville, UT-Cottonwood Heights", "US", [
         ("New York", "NY", "United States"), ("Jacksonville", "FL", "United States"),
@@ -392,3 +399,396 @@ def test_hint_gap_slugs_are_found_by_their_city_filters():
     assert all(f"|{token}|" in blob for token in location_tag_tokens("Quebec City, QC"))
     blob = hint_location_fields("USA---CA---San-Jose-Ridder", "US")["location_search"]
     assert all(f"|{token}|" in blob for token in location_tag_tokens("San Jose, CA"))
+
+
+# ─── Real strings from the 2026-12 inventory crawl (251,676 postings) ────────
+
+
+@pytest.mark.parametrize("raw, place", [
+    # production filed New York under a city called "Ny" and Washington, DC
+    # under "Dc" in Washington state.
+    ("New York, NY", ("New York", "NY", "United States")),
+    ("New York, NY, United States", ("New York", "NY", "United States")),
+    ("New York, NY (Hybrid)", ("New York", "NY", "United States")),
+    ("NY, NY", ("New York", "NY", "United States")),
+    ("Washington, DC", ("Washington", "DC", "United States")),
+    ("Washington, D.C.", ("Washington", "DC", "United States")),
+    ("Washington DC", ("Washington", "DC", "United States")),
+    ("Washington, DC, United States", ("Washington", "DC", "United States")),
+    ("Washington, District of Columbia, United States", ("Washington", "DC", "United States")),
+    ("Québec, QC", ("Québec", "QC", "Canada")),
+    ("Quebec, QC, Canada", ("Quebec", "QC", "Canada")),
+])
+def test_a_city_named_like_a_region_is_the_city_when_its_region_follows(raw, place):
+    assert _places(raw) == [place]
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("Washington, United States", ("", "WA", "United States")),
+    ("New York, United States", ("", "NY", "United States")),
+    ("Quebec, Canada", ("", "QC", "Canada")),
+])
+def test_a_region_name_with_no_region_after_it_is_still_the_region(raw, place):
+    assert _places(raw) == [place]
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("Seattle, Washington, United States", ("Seattle", "WA", "United States")),
+    ("Kent, Washington", ("Kent", "WA", "United States")),
+    ("Marcy, New York", ("Marcy", "NY", "United States")),
+    ("Albany, New York, us", ("Albany", "NY", "United States")),
+    ("Brooklyn, New York", ("Brooklyn", "NY", "United States")),
+    ("New York City, New York, United States", ("New York City", "NY", "United States")),
+])
+def test_a_state_named_like_a_city_is_the_state_after_a_city(raw, place):
+    # Read as a second city, the state left the first one without a region.
+    assert _places(raw) == [place]
+
+
+def test_a_city_list_still_splits_at_a_city_named_like_a_state():
+    assert [l.city for l in parse_locations("Toronto Canada, New York, San Francisco")] == [
+        "Toronto", "New York", "San Francisco"]
+    # Boston is in Massachusetts, so "New York" beside it is another city.
+    assert [(l.city, l.region) for l in parse_locations("Boston, New York")] == [
+        ("Boston", "MA"), ("New York", "NY")]
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("San Mateo, CA United States", ("San Mateo", "CA", "United States")),
+    ("Cambridge, MA USA", ("Cambridge", "MA", "United States")),
+    ("Toronto, ON Canada", ("Toronto", "ON", "Canada")),
+    ("Scottsdale, AZ 85260", ("Scottsdale", "AZ", "United States")),
+    ("Toronto, ON M5V 2T6", ("Toronto", "ON", "Canada")),
+    ("Toronto, ON Hub", ("Toronto", "ON", "Canada")),
+])
+def test_a_region_code_may_carry_its_country_postal_code_or_a_site_word(raw, place):
+    assert _places(raw) == [place]
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("Toronto, ONT, Canada", ("Toronto", "ON", "Canada")),
+    ("Montreal, QUE, Canada", ("Montreal", "QC", "Canada")),
+    ("Vancouver, B.C.", ("Vancouver", "BC", "Canada")),
+    ("Calgary, Alta.", ("Calgary", "AB", "Canada")),
+    ("Regina, Sask.", ("Regina", "SK", "Canada")),
+    ("Charlottetown, PEI", ("Charlottetown", "PE", "Canada")),
+])
+def test_province_abbreviations_name_the_province(raw, place):
+    assert _places(raw) == [place]
+
+
+def test_the_street_strip_keeps_the_city_and_region_after_the_address():
+    # The strip ran to the end of the string and took ", St. Paul, Alberta".
+    assert _places("LTC - St Paul - 4614 - 47th Avenue, St. Paul, Alberta") == [
+        ("St. Paul", "AB", "Canada")]
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("Portland Community College, Portland, OR", ("Portland", "OR", "United States")),
+    ("MaRS Centre, Toronto, Ontario", ("Toronto", "ON", "Canada")),
+    ("3000 Steeles Avenue East, Suite 400, Markham, Ontario", ("Markham", "ON", "Canada")),
+    ("Assist - Lakeside LTC  - 550 Cummer Avenue, Toronto, Ontario",
+     ("Toronto", "ON", "Canada")),
+    ("Various Locations – Phoenix, AZ", ("Phoenix", "AZ", "United States")),
+])
+def test_a_venue_or_address_before_the_city_and_region_is_not_a_place(raw, place):
+    assert _places(raw) == [place]
+
+
+def test_cities_listed_before_a_region_stay_cities():
+    assert [l.city for l in parse_locations("Toronto, Ottawa, ON")] == ["Toronto", "Ottawa"]
+
+
+def test_slash_alternatives_share_the_region_that_follows_them():
+    assert _places("Maple Ridge / Pitt Meadows, British Columbia, Canada") == [
+        ("Maple Ridge", "BC", "Canada"), ("Pitt Meadows", "BC", "Canada")]
+    assert _places("Waterloo / Ontario") == [("Waterloo", "ON", "Canada")]
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("Across Canada", ("", "", "Canada")),
+    ("Nationwide, United States", ("", "", "United States")),
+    ("Anywhere in Canada", ("", "", "Canada")),
+])
+def test_a_word_for_everywhere_is_not_a_city(raw, place):
+    assert _places(raw) == [place]
+
+
+def test_north_america_names_no_city():
+    assert parse_locations("North America") == []
+    assert location_fields("North America")["city"] == ""
+
+
+@pytest.mark.parametrize("raw", [
+    "Rhode Island Hospital",
+    "Main Campus",
+    "Good Samaritan Medical Ctr campus",
+    "Children's National Hospital (Main Campus)",
+    "Banner Desert Med Ctr (1400 S Dobson Rd)",
+    "Milton Sports Centre",
+    "Town Hall",
+])
+def test_a_facility_name_is_not_a_city(raw):
+    # Workday tenants put the site in the location; it filled the city list.
+    assert location_fields(raw, "US")["city"] == ""
+
+
+def test_a_city_before_a_facility_word_is_kept():
+    assert first("Calgary - Downtown Campus").city == "Calgary"
+    assert first("Plant City, FL").city == "Plant City"
+    assert first("College Station, TX").city == "College Station"
+
+
+@pytest.mark.parametrize("raw, country, place", [
+    ("Toronto", "", ("Toronto", "ON", "Canada")),
+    ("San Francisco", "", ("San Francisco", "CA", "United States")),
+    ("New York City", "", ("New York City", "NY", "United States")),
+    ("Montréal", "", ("Montréal", "QC", "Canada")),
+    ("Toronto, Canada", "", ("Toronto", "ON", "Canada")),
+    ("Los Angeles, USA", "", ("Los Angeles", "CA", "United States")),
+    ("San Francisco HQ", "", ("San Francisco", "CA", "United States")),
+    ("Las Vegas, us", "", ("Las Vegas", "NV", "United States")),
+    ("Powell River", "CA", ("Powell River", "BC", "Canada")),
+    ("Vancouver", "CA", ("Vancouver", "BC", "Canada")),
+    ("Vancouver", "US", ("Vancouver", "WA", "United States")),
+    ("London", "CA", ("London", "ON", "Canada")),
+    ("Richmond", "CA", ("Richmond", "BC", "Canada")),
+])
+def test_a_well_known_city_named_alone_gets_its_region(raw, country, place):
+    assert _places(raw, country) == [place]
+
+
+@pytest.mark.parametrize("raw", ["London", "Vancouver", "Richmond", "Springfield", "Columbus"])
+def test_a_city_name_two_places_share_gets_no_region_without_a_country(raw):
+    assert first(raw).region == ""
+
+
+def test_a_named_region_is_never_replaced_by_the_gazetteer():
+    assert _places("Portland, ME") == [("Portland", "ME", "United States")]
+    assert _places("Vancouver, WA", "CA") == [("Vancouver", "WA", "United States")]
+
+
+def test_a_filter_tag_is_read_as_typed():
+    # A tag's tokens must all be in a row's search blob. Rows stored before
+    # the gazetteer carry no region for a bare city, so the tag "Toronto"
+    # must not start asking for "on".
+    assert location_tag_tokens("Toronto") == ["toronto"]
+    assert location_tag_tokens("San Francisco") == ["san francisco"]
+    assert location_tag_tokens("Toronto, ON") == ["toronto", "on"]
+
+
+def test_a_bare_city_is_found_by_its_region_qualified_tag():
+    assert _matches("Toronto, ON", "Toronto")
+    assert _matches("Toronto", "Toronto, Canada")
+    assert _matches("New York", "New York, NY")
+    assert _matches("Washington, DC", "Washington, DC")
+
+
+@pytest.mark.parametrize("raw, country, place", [
+    ("Toronto, CA", "", ("Toronto", "ON", "Canada")),
+    ("Vancouver, ca", "CA", ("Vancouver", "BC", "Canada")),
+    ("Moncton, ca", "CA", ("Moncton", "NB", "Canada")),
+    # California for a city known there, and with nothing to say otherwise.
+    ("San Francisco, CA", "CA", ("San Francisco", "CA", "United States")),
+    ("Hawthorne, CA", "CA", ("Hawthorne", "CA", "United States")),
+    ("Richmond, CA", "", ("Richmond", "CA", "United States")),
+])
+def test_a_bare_ca_after_a_canadian_city_is_canada(raw, country, place):
+    assert _places(raw, country) == [place]
+
+
+@pytest.mark.parametrize("raw, country, place", [
+    ("Ontario, CA", "", ("Ontario", "CA", "United States")),
+    ("ONTARIO, California, United States", "US", ("Ontario", "CA", "United States")),
+    ("Ontario, CA", "CA", ("", "ON", "Canada")),
+    ("Alberta, CA", "", ("", "AB", "Canada")),
+    ("British Columbia, BC", "", ("", "BC", "Canada")),
+    ("Delaware, OH, United States", "", ("Delaware", "OH", "United States")),
+    ("Washington, PA", "", ("Washington", "PA", "United States")),
+    ("New Brunswick, New Jersey, USA", "", ("New Brunswick", "NJ", "United States")),
+    ("District of Columbia, Washington, DC, United States", "",
+     ("Washington", "DC", "United States")),
+])
+def test_a_place_named_like_a_region_is_a_city_before_another_region(raw, country, place):
+    assert _places(raw, country) == [place]
+
+
+def test_a_list_of_states_names_no_city():
+    locs = parse_locations("Alabama, Arkansas, Georgia, Kentucky, Tennessee")
+    assert [(l.city, l.region) for l in locs] == [
+        ("", "AL"), ("", "AR"), ("", "GA"), ("", "KY"), ("", "TN")]
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("Shea Medical Center - 9003 E Shea Blvd Scottsdale, AZ 85260",
+     ("Scottsdale", "AZ", "United States")),
+    ("Deer Valley - 19829 N 27th Ave Phoenix, AZ 85027", ("Phoenix", "AZ", "United States")),
+    ("10777 Westheimer Road, Suite 400, Houston, Texas 77042",
+     ("Houston", "TX", "United States")),
+    ("LTC - Summit Place - 850 4th Street East Owen Sound, Ontario",
+     ("Owen Sound", "ON", "Canada")),
+    ("LTC - Village on the Ridge - 9 Myrtle St. Ridgetown, Ontario",
+     ("Ridgetown", "ON", "Canada")),
+    ("Complete Care - 16575 W Waddell Rd Surprise, AZ 85388",
+     ("Surprise", "AZ", "United States")),
+    ("700 North Pearl Street, Suite 2100 Dallas, Texas 75201", ("Dallas", "TX", "United States")),
+    ("VA543: 22270 Pacific Boulevard, Sterling, VA", ("Sterling", "VA", "United States")),
+    ("Mars Hill, Town of, Maine, United States", ("Mars Hill", "ME", "United States")),
+    # The address runs onto a second line.
+    ("LTC - Oakview Place (Ness Ave.) 2395 Ness Avenue \nWinnipeg, Manitoba",
+     ("Winnipeg", "MB", "Canada")),
+])
+def test_the_city_is_found_behind_a_street_address(raw, place):
+    assert _places(raw) == [place]
+
+
+def test_lines_of_a_list_stay_separate_locations():
+    assert _places("Toronto, ON\nVancouver, BC") == [
+        ("Toronto", "ON", "Canada"), ("Vancouver", "BC", "Canada")]
+
+
+def test_a_city_list_with_a_state_after_each_city():
+    us = "United States"
+    assert _places("San Francisco, CA, Sacramento, CA") == [
+        ("San Francisco", "CA", us), ("Sacramento", "CA", us)]
+    assert _places("Frisco, TX, United States, Plano, Texas, United States") == [
+        ("Frisco", "TX", us), ("Plano", "TX", us)]
+    assert _places("Seattle, WA, New York, NY") == [("Seattle", "WA", us), ("New York", "NY", us)]
+    assert _places("Washington DC, Boston, MA") == [("Washington", "DC", us), ("Boston", "MA", us)]
+
+
+def test_a_site_after_the_city_is_not_another_place():
+    assert _places("Calgary, Quarry Park, AB") == [("Calgary", "AB", "Canada")]
+    assert _places("Mississauga, ON, Canada, Head Office") == [("Mississauga", "ON", "Canada")]
+
+
+def test_a_venue_before_a_city_named_with_no_region():
+    assert _places("Park Royal, West Vancouver", "CA") == [("West Vancouver", "BC", "Canada")]
+    assert _places("Square One, Mississauga") == [("Mississauga", "ON", "Canada")]
+    assert _places("Office Based - Toronto, Canada") == [("Toronto", "ON", "Canada")]
+
+
+@pytest.mark.parametrize("raw, place", [
+    # Northwell: "City, County, United States".
+    ("Manhasset, Nassau, United States", ("Manhasset", "NY", "United States")),
+    ("New Hyde Park, Queens, United States", ("New Hyde Park", "NY", "United States")),
+    ("Danbury, Fairfield, United States", ("Danbury", "CT", "United States")),
+    # A county name two states share does not move a city we know.
+    ("Boston, Suffolk, United States", ("Boston", "MA", "United States")),
+])
+def test_a_county_between_the_city_and_the_country_names_the_state(raw, place):
+    assert _places(raw) == [place]
+
+
+def test_an_unknown_word_before_a_named_country_is_not_the_country():
+    assert _places("Smallville, Somewhere, United States") == [
+        ("Smallville", "", "United States")]
+
+
+def test_remote_is_closed_by_the_city_after_it():
+    assert _places("Remote, Smallville, KS") == [
+        ("Remote", "", ""), ("Smallville", "KS", "United States")]
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("Remote U.S.", ("Remote", "", "United States")),
+    ("Remote US & Canada", ("Remote", "", "United States")),
+    ("Remote in the United States", ("Remote", "", "United States")),
+    ("Remote-Friendly (Travel Required)", ("Remote", "", "")),
+    ("Home-based: Canada", ("Remote", "", "Canada")),
+    ("Virtual, New York, United States", ("Remote", "NY", "United States")),
+    ("United States Virtual", ("Remote", "", "United States")),
+    ("Virtual Arizona", ("Remote", "AZ", "United States")),
+])
+def test_remote_spellings(raw, place):
+    assert _places(raw)[0] == place
+
+
+@pytest.mark.parametrize("raw", [
+    "Corporate", "No Office Location", "593 Eddy Street - Main", "Global",
+    "3 Odell Plaza", "111 East 210th Street",
+])
+def test_a_string_that_names_no_place_yields_no_location(raw):
+    assert parse_locations(raw) == []
+
+
+def test_statewide_is_the_state():
+    assert _places("Statewide, Washington, United States") == [("", "WA", "United States")]
+
+
+@pytest.mark.parametrize("raw, country, place", [
+    ("San Francisco-HQ", "", ("San Francisco", "CA", "United States")),
+    ("San Francisco Bay Area", "", ("San Francisco Bay", "CA", "United States")),
+    ("Vancouver Hybrid, Remote", "CA", ("Vancouver", "BC", "Canada")),
+    ("Northern NJ - Hoboken", "", ("Hoboken", "NJ", "United States")),
+])
+def test_a_site_or_area_word_is_not_part_of_the_city(raw, country, place):
+    assert _places(raw, country)[0] == place
+
+
+def test_a_city_list_after_a_headquarters():
+    assert [l.city for l in parse_locations("South San Francisco HQ, New York, Remote US")] == [
+        "South San Francisco", "New York"]
+
+
+@pytest.mark.parametrize("raw, place", [
+    # FedEx Freight: company, country, terminal code, then the place.
+    ("FXF-US/USA/FXFMKE/Milwaukee", ("Milwaukee", "WI", "United States")),
+    ("FXF-US/USA/FXFGVN/Greenville NC", ("Greenville", "NC", "United States")),
+    ("FXF-US/USA/FXFDTRSHOP/Detroit Shop", ("Detroit", "MI", "United States")),
+])
+def test_a_site_hierarchy_names_its_place_last(raw, place):
+    assert _places(raw) == [place]
+
+
+def test_a_slash_between_countries_needs_no_spaces():
+    assert {l.country for l in parse_locations("Canada/US")} == {"Canada", "United States"}
+    locs = parse_locations("US/Canada - Remote")
+    assert {l.country for l in locs} == {"Canada", "United States"}
+    assert all(l.city in ("", "Remote") for l in locs)
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("British Columbia", ("", "BC", "Canada")),
+    ("Nova Scotia", ("", "NS", "Canada")),
+    ("New Brunswick", ("", "NB", "Canada")),
+    ("Rhode Island", ("", "RI", "United States")),
+    ("Halifax Nova Scotia", ("Halifax", "NS", "Canada")),
+    ("Remote North Carolina", ("Remote", "NC", "United States")),
+])
+def test_word_path_reads_a_region_name_of_several_words(raw, place):
+    assert _places(raw) == [place]
+
+
+@pytest.mark.parametrize("raw, place", [
+    ("Rhode Island Hospital", ("", "RI", "United States")),
+    ("HM Texas Medical Center - Main Tower", ("", "TX", "United States")),
+    ("Banner North Colorado Medical Center (1801 16th St)", ("", "CO", "United States")),
+])
+def test_a_facility_named_after_a_state_keeps_the_state(raw, place):
+    assert _places(raw) == [place]
+
+
+def test_a_town_named_university_or_college_is_a_city():
+    assert first("University, MS").city == "University"
+    assert first("College, AK").city == "College"
+    assert first("State College, PA").city == "State College"
+    assert location_fields("Ball State University", "US")["city"] == ""
+    assert location_fields("Boston College", "US")["city"] == ""
+
+
+def test_a_city_that_means_one_place_keeps_its_region_on_any_board():
+    # Evidence says Canada, and San Francisco is still California.
+    assert _places("San Francisco", "CA") == [("San Francisco", "CA", "United States")]
+    assert _places("Toronto", "US") == [("Toronto", "ON", "Canada")]
+
+
+def test_a_slug_hint_gets_the_region_of_a_city_named_alone():
+    from backend.services.location_parser import hint_location_fields
+
+    fields = hint_location_fields("Toronto", "CA")
+    assert (fields["city"], fields["region"]) == ("toronto", "ON")
+    assert "|on|" in fields["location_search"]
+    assert hint_location_fields("Dallas", "US")["region"] == "TX"
+    # What the slug itself names is unchanged.
+    assert parse_location_slug("Toronto", "CA").region == ""
