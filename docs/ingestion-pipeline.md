@@ -215,9 +215,19 @@ What each adapter learned the hard way:
   `CX_1001`.
 - **iCIMS.** Fields are matched by their label text. Country-coded places are
   spelled out (`CA-ON-Ottawa` becomes `Ottawa, ON, Canada`) because a bare `CA`
-  reads as California to the location parser. A portal that sends
-  `/jobs/search` to the employer's own site raises and names the host it went
-  to.
+  reads as California to the location parser. A coded place is read first,
+  whichever label carries it (`Location : Location`, `Job Locations`, or an
+  `Area` whose value is coded): Rural King also shows the town typed out with
+  no state, and Enterprise's `Job Locations` names a branch ("Albany
+  International Airport (ALB)") beside the coded `Area`. `Job City` counts as
+  the city. Until 2026-12-08 these labels were not read, and the location
+  filter dropped 1,931 of Enterprise's 2,770 postings, 71 of McCarthy
+  Tetrault's 72 and all 113 of North American Construction Group's as
+  unplaced. A portal whose cards show no place at all (Liberty Mutual's show
+  only the salary) still loses its postings that way; the place is on the
+  posting page, which the adapter reads only for a posting it stores. A portal
+  that sends `/jobs/search` to the employer's own site raises and names the
+  host it went to.
 - **Jibe.** Every Jibe `robots.txt` asks for `Crawl-delay: 5`, so `RATE_LIMIT`
   is 5.0, and a longer delay in a site's robots.txt is honoured.
 - **Taleo.** Only Enterprise career sections with a JSON search are covered.

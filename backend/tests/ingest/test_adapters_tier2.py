@@ -760,6 +760,69 @@ async def test_icims_reads_a_relative_date_with_its_stamp_and_labels_with_colons
 
 
 @pytest.mark.asyncio
+async def test_icims_reads_the_place_under_a_location_location_label(clock):
+    """McCarthy Tetrault files the place under "Location : Location"
+    ("CA-QC-Montreal"), a label the adapter did not know: on 2026-12-08 the
+    portal listed 72 postings and 71 were dropped for having no place. A
+    posting's other offices still travel as the hint, and a card with no place
+    has none."""
+    server = IcimsServer({0: fixture_text("icims_mccarthy_search.html")})
+    jobs, _, _ = await icims_list(server, "careers-mccarthyca", "McCarthy Tetrault",
+                                  {"host": "careers-mccarthyca.icims.com"})
+    assert [(job.location, job.location_hint) for job in jobs] == [
+        ("Montreal, QC, Canada", ""),
+        ("Montreal, QC, Canada", "Vancouver, BC, Canada; Toronto, ON, Canada"),
+        ("", ""),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_icims_a_coded_place_wins_over_the_same_place_typed_out(clock):
+    """Rural King shows both: "Location : Location" ("US-PA-Altoona") and a
+    "Location" somebody typed ("Altoona": no state on 12 of a page's 20 cards).
+    The coded one names the state and the country."""
+    server = IcimsServer({0: fixture_text("icims_ruralking_search.html")})
+    jobs, _, _ = await icims_list(server, "careers-ruralking", "Rural King",
+                                  {"host": "careers-ruralking.icims.com"})
+    assert [job.location for job in jobs] == ["Chambersburg, PA, United States",
+                                              "Altoona, PA, United States"]
+
+
+@pytest.mark.asyncio
+async def test_icims_a_coded_area_is_the_place_when_job_locations_names_a_branch(clock):
+    """Enterprise's "Job Locations" names the branch ("Abilene", a list of
+    suburbs, "Albany International Airport (ALB)") and its "Area" the place
+    ("US-TX-Abilene"): 1,931 of the portal's 2,770 postings had no readable
+    place on 2026-12-08. An "Area" that is not a coded place is never read as
+    one, since a portal may use the label for a field of work."""
+    server = IcimsServer({0: fixture_text("icims_erac_search.html")})
+    jobs, _, _ = await icims_list(server, "us-erac", "Enterprise Holdings", {"host": "us-erac.icims.com"})
+    assert [job.location for job in jobs] == [
+        "Abilene, TX, United States", "Akron, OH, United States", "Albany, NY, United States"]
+    assert jobs[0].title == "Management Trainee"
+
+    def card(fields: str) -> str:
+        return ('<span class="sr-only field-label">Area</span><span>Finance</span>'
+                '<a href="https://x.icims.com/jobs/7/analyst/job" class="iCIMS_Anchor"><h3>Analyst</h3></a>'
+                f"<dl>{fields}</dl>")
+
+    typed = card("<dt>Job Locations</dt><dd><span>US-MO-St. Louis</span></dd>")
+    assert icims._to_job(typed, "https://x.icims.com", "x", "X").location == "St. Louis, MO, United States"
+    assert icims._to_job(card(""), "https://x.icims.com", "x", "X").location == ""
+
+
+@pytest.mark.asyncio
+async def test_icims_reads_a_job_city_label(clock):
+    """North American Construction Group: "Job City" ("Fort McMurray, AB") is
+    the only place on a card, and all 113 postings were dropped for having no
+    place on 2026-12-08. A card without it has none."""
+    server = IcimsServer({0: fixture_text("icims_nacg_search.html")})
+    jobs, _, _ = await icims_list(server, "nacg", "North American Construction Group",
+                                  {"host": "careers-nacg.icims.com"})
+    assert [job.location for job in jobs] == ["Fort McMurray, AB", "Acheson, AB", ""]
+
+
+@pytest.mark.asyncio
 async def test_icims_an_empty_first_page_is_never_called_complete(clock):
     """A search page with the form and no cards looks the same whether the portal has
     no postings or its search hiccuped; nothing is retired on it."""
