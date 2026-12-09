@@ -16,12 +16,15 @@ One run, start to end:
      companies
   5. one ``list`` task per enabled board not in breaker cooldown
   6. the crawl: ``--concurrency`` boards at once, at most ``--per-host`` on
-     one API host; each snapshot goes through pipeline.ingest_snapshot (the
-     write path cron-ats shares), source_health is kept per board, and a
-     failed board is retried up to the queue's three attempts
+     one API host and ``--per-zone`` on one zone (http.ZONES: Workday's
+     tenants, a host each on one network); each snapshot goes through
+     pipeline.ingest_snapshot (the write path cron-ats shares), source_health
+     is kept per board, and a failed board is retried up to the queue's three
+     attempts. A board a site's bot check answered for is blocked, not
+     failed: asked once, never retried, and nothing for its breaker
   7. the lifecycle sweeps cron-freshness runs
   8. the summary, in scrape_runs and as the last log line; yield warnings
-     also go to ALERT_WEBHOOK_URL when it is set
+     and blocked sites also go to ALERT_WEBHOOK_URL when it is set
 
 Logs are JSON lines on stdout, one per task, never one per job. They are
 public (GitHub Actions): no connection string, key or query string is ever
@@ -283,13 +286,20 @@ def _platform_stats(stats: dict, platform: str) -> dict:
                                        "inserted": 0, "removed": 0})
 
 
+def blocked_note(zone: str, count: int) -> str:
+    """What the run's notes and its alert say of a site that blocked it."""
+    return (f"{count} board{'' if count == 1 else 's'} not crawled: "
+            f"{zone} answered with a bot check")
+
+
 async def _crawl(db, client, run_id: int, args, ctx, scraper, counter) -> dict:
     """Claim the run's list tasks and crawl them, round after round (a
     failed board goes back to the queue and is retried after the others),
-    until none is left or the budget is spent. Returns the crawl's counts."""
-    from backend.ingest.core import pipeline, queue
+    until none is left or the budget is spent. Returns the crawl's counts;
+    ``blocked`` is the boards a site's bot check kept the run from, by zone."""
+    from backend.ingest.core import http, pipeline, queue
 
-    out = {"ok": 0, "failed": 0, "deferred": 0, "platforms": {}}
+    out = {"ok": 0, "failed": 0, "deferred": 0, "blocked": {}, "platforms": {}}
     while not scraper._out_of_time():
         tasks = queue.claim(db, run_id, limit=10_000, lease_seconds=LIST_LEASE_SECONDS)
         if not tasks:
@@ -300,6 +310,7 @@ async def _crawl(db, client, run_id: int, args, ctx, scraper, counter) -> dict:
         deferred: list = []
         async with aclosing(pipeline.crawl_boards(scraper, client, boards, args.concurrency,
                                                   per_host=args.per_host,
+                                                  per_zone=args.per_zone,
                                                   deferred=deferred)) as crawl:
             async for (platform, slug, _name), snapshot, error in crawl:
                 received = time.monotonic()
@@ -324,6 +335,16 @@ async def _crawl(db, client, run_id: int, args, ctx, scraper, counter) -> dict:
                     platform_stats["inserted"] += line.get("inserted", 0)
                     platform_stats["removed"] += line.get("removed", 0)
                     line["status"] = "ok"
+                elif isinstance(error, http.SiteChallenge):
+                    # The site's bot check, and no fault of this board's: it
+                    # is not asked again this run, and its breaker, which
+                    # cron-ats obeys too, counts nothing.
+                    message = pipeline.safe_error(error)
+                    queue.finish(task, ok=False, error=message, retry=False)
+                    line.update(status="blocked", error=message)
+                    out["blocked"][error.zone] = out["blocked"].get(error.zone, 0) + 1
+                    platform_stats["boards"] += 1
+                    platform_stats["blocked"] = platform_stats.get("blocked", 0) + 1
                 else:
                     message = pipeline.safe_error(error)
                     status = queue.finish(task, ok=False, error=message)
@@ -402,9 +423,10 @@ def _sweep_closures(sweeps: dict) -> int:
 # ─── Alerts ──────────────────────────────────────────────────────────────────
 
 def post_alert(warnings: list, run_id: int) -> bool:
-    """Post the run's yield warnings to ALERT_WEBHOOK_URL (a Slack-style
-    {"text": ...} body) when it is set. The URL is a secret and never
-    logged. Returns whether a post was made and accepted."""
+    """Post the run's warnings (a board's yield dropping, a site that blocked
+    the run) to ALERT_WEBHOOK_URL (a Slack-style {"text": ...} body) when it
+    is set. The URL is a secret and never logged. Returns whether a post was
+    made and accepted."""
     url = os.environ.get("ALERT_WEBHOOK_URL", "").strip()
     if not url or not warnings:
         return False
@@ -412,7 +434,7 @@ def post_alert(warnings: list, run_id: int) -> bool:
 
     from backend.ingest.core.http import USER_AGENT
 
-    lines = [f"Tailrd ingest run {run_id}: {len(warnings)} yield warning(s)"]
+    lines = [f"Tailrd ingest run {run_id}: {len(warnings)} warning(s)"]
     lines += [f"- {w['board']}: {w['message']}" for w in warnings[:50]]
     try:
         response = httpx.post(url, json={"text": "\n".join(lines)}, timeout=10,
@@ -563,10 +585,13 @@ async def run(args, *, session_factory, lock_url: Optional[str], ensure: bool = 
                     crawl = await _crawl(db, client, run_id, args, ctx, scraper, counter)
                 ctx.totals["boards_failed"] = crawl["failed"]
                 ctx.totals["boards_deferred"] = crawl["deferred"]
+                ctx.totals["boards_blocked"] = sum(crawl["blocked"].values())
+                blocked = [{"board": zone, "message": blocked_note(zone, count)}
+                           for zone, count in sorted(crawl["blocked"].items())]
                 queue.fail_unfinished(db, run_id, "the run's budget ran out first")
 
                 sweeps = await run_sweeps(db)
-                alerted = post_alert(ctx.warnings, run_id)
+                alerted = post_alert(ctx.warnings + blocked, run_id)
             except BaseException as e:
                 db.rollback()
                 scrape_run = db.get(ScrapeRun, run_id)
@@ -580,6 +605,7 @@ async def run(args, *, session_factory, lock_url: Optional[str], ensure: bool = 
 
             totals, caps = ctx.totals, {**ctx.caps, "inserting_stopped": ctx.stopped or None}
             notes = [f"{w['board']}: {w['message']}" for w in ctx.warnings]
+            notes += [w["message"] for w in blocked]
             if ctx.stopped:
                 notes.append(f"inserting stopped: {ctx.stopped} after {ctx.inserted} new rows")
             if crawl["deferred"]:
@@ -597,6 +623,7 @@ async def run(args, *, session_factory, lock_url: Optional[str], ensure: bool = 
                 "seconds": round(time.monotonic() - started, 1),
                 "boards": len(boards), "boards_ok": crawl["ok"],
                 "boards_failed": crawl["failed"], "boards_deferred": crawl["deferred"],
+                "boards_blocked": ctx.totals["boards_blocked"], "blocked": crawl["blocked"],
                 "boards_skipped_cooldown": cooldown,
                 "totals": totals, "caps": caps, "platforms": crawl["platforms"],
                 "companies": mirror, "yield_warnings": len(ctx.warnings),
@@ -624,6 +651,9 @@ def parse_args(argv=None):
     parser.add_argument("--concurrency", type=int, default=20, help="boards crawled at once")
     parser.add_argument("--per-host", type=int, default=2,
                         help="boards crawled at once on one API host")
+    parser.add_argument("--per-zone", type=int, default=2,
+                        help="boards crawled at once on one zone: hosts that share one "
+                             "network and its bot check (Workday's tenants)")
     parser.add_argument("--budget-minutes", type=float, default=170,
                         help="no board starts and no row is inserted after this")
     parser.add_argument("--dry-run", action="store_true",

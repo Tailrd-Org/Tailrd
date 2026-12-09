@@ -91,15 +91,16 @@ def claim(db: Session, run_id: int, limit: int, lease_seconds: float,
 
 
 def finish(task: ScrapeTask, ok: bool, error: Optional[str] = None,
-           now: Optional[datetime.datetime] = None) -> str:
+           now: Optional[datetime.datetime] = None, *, retry: bool = True) -> str:
     """End one attempt of a claimed task: ``done`` when it worked; when it
-    failed, ``failed`` with ``error`` once it has had MAX_ATTEMPTS, else
-    back to ``pending`` for another claim. Commits. Returns the new status."""
+    failed, ``failed`` with ``error`` once it has had MAX_ATTEMPTS or when
+    ``retry`` is false (another attempt could not mend it), else back to
+    ``pending`` for another claim. Commits. Returns the new status."""
     db = object_session(task)
     now = now or _utcnow()
     if ok:
         status = DONE
-    elif (task.attempts or 0) >= MAX_ATTEMPTS:
+    elif not retry or (task.attempts or 0) >= MAX_ATTEMPTS:
         status = FAILED
     else:
         status = PENDING

@@ -98,7 +98,7 @@ Key modules:
 | `backend/ingest/run.py` | The runner: `python -m backend.ingest.run` |
 | `backend/ingest/core/queue.py` | The `scrape_tasks` work queue |
 | `backend/ingest/report.py` | `python -m backend.ingest.report` |
-| `backend/ingest/core/http.py` | The one HTTP helper of the v2 sources: user agent, per-host pacing, retries, robots.txt |
+| `backend/ingest/core/http.py` | The one HTTP helper of the v2 sources: user agent, per-host pacing, retries, robots.txt, and what a site's bot check means (`SiteChallenge`, zones) |
 | `backend/ingest/adapters/` | One module per new platform; `__init__.py` is the adapter registry |
 | `backend/ingest/taxonomy.py` + `backend/ingest/data/taxonomy.json` | Experience levels and career families, as rules |
 | `backend/ingest/data/limits.json` | Storage caps |
@@ -421,6 +421,54 @@ the case of the site name, and both spellings answer). Boards are keyed by CxS
 host, so the 11 on `wd5.myworkdaysite.com` crawl one at a time, which is slow
 for the biggest (1,000 postings or more: 40 to 90 list pages each).
 
+**Workday's bot check.** Every tenant has a host of its own, but all of them
+sit on one network behind one Cloudflare bot check, so pacing by host does not
+pace what Workday sees. What is known, all from 2026-12-08:
+
+- A listing-only crawl from one home connection, 20 tenants at once with the
+  TailrdBot user agent and no detail requests or database writes to slow it
+  (about 1,900 requests in 73 seconds), was answered `429` with
+  `cf-mitigated: challenge` on 611 of its 730 Workday boards.
+- An hour later, from the same address, 45 single list requests three seconds
+  apart across 15 tenants on `wd1`, `wd3` and `wd5` were still challenged 37
+  times: 10 of 15 as TailrdBot, 13 and 14 of 15 under two other user agents.
+  So the check follows the address and how hard it was asked, not one tenant
+  or one user agent, and it outlasts the burst.
+- The same day `cron-ats` on Vercel, 6 boards at once, had refreshed every
+  one of its 28 Workday tenants with live rows within 9 hours. The runner's
+  two full runs of 2026-10 (20 at once, slowed by their own database writes)
+  met no 403 or 429 either.
+
+What the code does about it (`core/http.py`, `test_bot_check.py`):
+
+- `http.ZONES` names the sites whose hosts share a network
+  (`myworkdayjobs.com`, `myworkdaysite.com`). The runner crawls at most
+  `--per-zone` (2) boards of a zone at once, whatever `--concurrency` is.
+  `cron-ats` passes no such cap and keeps its 6 boards at once, which is all
+  it has ever sent.
+- A response marked `cf-mitigated: challenge` raises `http.SiteChallenge`. The
+  request is not repeated and the board asks for no further page. After
+  `CHALLENGE_STREAK` (3) such answers in a row from one zone, the zone is left
+  alone for `CHALLENGE_HOLD_SECONDS` (6 hours, longer than a run): every
+  board of it still queued ends without sending anything. Any other answer
+  from the zone starts the count again, so one strict tenant does not close
+  the rest.
+- A board that ends this way is **blocked**, not failed: the runner does not
+  give it its other two attempts, neither caller records a failure in
+  `source_health` (the breaker is shared, and a board Workday refused the
+  runner may still answer `cron-ats`), and it keeps its old
+  `last_success_at`, so `cron-ats` takes it as a board the runner missed. The
+  runner reports `boards_blocked` and `blocked` (by zone) in its summary, a
+  line in the run's notes, and the alert; `cron-ats` returns `boards_blocked`.
+- A new posting whose detail request meets the bot check is not stored
+  without its description: it waits for the board's next crawl, and
+  `caps.detail_blocked` counts it.
+
+Nothing here gets around the check, and the user agent is unchanged. Not
+verified: how the runner fares from GitHub's addresses today (the last full
+runs were in 2026-10), and how many requests a second the check allows. The
+first production runs answer both: look for `blocked` in the run summary.
+
 SmartRecruiters works the same way: up to `SMARTRECRUITERS_MAX_PAGES`
 (default 20) pages of 100. Apply URLs are
 `https://jobs.smartrecruiters.com/{company}/{id}`; the old
@@ -572,10 +620,13 @@ Ingestion section has the commands). One run, in order:
    one `list` task per enabled board that is not in breaker cooldown, least
    recently crawled first.
 5. **Crawl.** Rounds of claim and crawl: `--concurrency` boards at once, at
-   most `--per-host` on one API host. Each snapshot goes through
+   most `--per-host` on one API host and `--per-zone` on one zone (Workday's
+   tenants, see "Workday specifics"). Each snapshot goes through
    `ingest_snapshot`. A failed board goes back to the queue and is tried again
    after the others, up to 3 attempts, then recorded once in `source_health` (a
-   board that fails all 3 attempts counts as one failure for the breaker).
+   board that fails all 3 attempts counts as one failure for the breaker). A
+   board a site's bot check answered for is blocked instead: asked once, and
+   nothing is recorded against it.
    Nothing starts, and nothing is inserted, after `--budget-minutes`.
    A board that loses new postings to that stop (or to `max_new_rows_per_run`)
    keeps its old `last_success_at`, so the next run takes it first instead of
@@ -587,7 +638,8 @@ Ingestion section has the commands). One run, in order:
    web copy retires orphan rows for their level while `CRON_ATS_V2_CATALOGUE`
    is off, and the runner, which stores every level, never does.
 7. **Summary.** Counts and notes go to `scrape_runs` and the last log line.
-   Yield warnings are also POSTed to `ALERT_WEBHOOK_URL` when it is set.
+   Yield warnings and blocked sites are also POSTed to `ALERT_WEBHOOK_URL`
+   when it is set.
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -596,6 +648,7 @@ Ingestion section has the commands). One run, in order:
 | `--limit` | none | Crawl at most this many boards, least recently crawled first |
 | `--concurrency` | 20 | Boards crawled at once |
 | `--per-host` | 2 | Boards crawled at once on one API host |
+| `--per-zone` | 2 | Boards crawled at once on one zone: hosts that share a network and its bot check (`http.ZONES`, Workday's tenants) |
 | `--budget-minutes` | 170 | No board starts and no row is inserted after this |
 | `--dry-run` | off | Crawl the planned boards and log per board what would change (`known`, `new`, `would_remove`, and `would_hold` for a mass removal the real run would hold); write nothing but the schema step |
 | `--no-schema` | off | Skip `create_all` and the boot migrations (see step 2); for a database role with no DDL privilege |
@@ -665,7 +718,7 @@ the database. `GET /jobs/ingest-metrics` is the older snapshot the
 | Runs as | A Vercel function, 300 s | A GitHub Actions job, hours |
 | Boards per call | One shard (~150 boards), the least recently crawled | Every enabled board, least recently crawled first |
 | Time boxes | List 150 s, insert 220 s | `--budget-minutes` (170) |
-| Concurrency | 6 boards, one per API host | `--concurrency` 20, `--per-host` 2 |
+| Concurrency | 6 boards, one per API host | `--concurrency` 20, `--per-host` 2, `--per-zone` 2 |
 | Detail requests | 40 a run, 10 a board | 200 a board |
 | Also does | Nothing else | Registry mirror, lifecycle sweeps, run log |
 | Failures land in | `source_health` | `source_health`, `scrape_tasks`, `scrape_runs` |
@@ -1423,7 +1476,9 @@ Every board outcome lands in `source_health`. Five consecutive failures open
 the breaker: the board is skipped for 24 h, then retried. `disabled_until` is
 stamped when the breaker opens and honoured by the cooldown check, so setting
 it to a future time also parks a board by hand. The runner counts a board that
-fails all 3 of its attempts in a run as one failure.
+fails all 3 of its attempts in a run as one failure. A board a site's bot
+check answered for counts nothing: the refusal is the site's, to our address,
+and the breaker is shared by both crawlers (see "Workday specifics").
 
 v2 adds a yield check. Each complete listing moves the board's `jobs_7d_avg`,
 an average weighted by the time since the last crawl (weight 1 - e^(-days/7)),
@@ -1986,6 +2041,7 @@ The v2 tests live in `backend/tests/ingest/` and their fixtures in
 | `test_adapters_tier1.py`, `test_adapters_tier2.py`, `test_adapters_public.py` | The adapters against saved payloads, plus the `network` tests |
 | `test_adapter_registry.py`, `test_adapter_routing.py`, `test_adapter_import_order.py` | Discovery, `REQUIRED_ENV`, `HOST_PATTERNS`, and the routing in `scrape_board` and the liveness hook |
 | `test_http.py` | The user agent, retries, `Retry-After`, per-host pacing, `robots.txt` and its `Crawl-delay` |
+| `test_bot_check.py` | A site's bot check: zones, the streak that leaves a zone alone, Workday's list and detail requests, `--per-zone`, and a blocked board in the runner and in `cron-ats` |
 | `test_liveness_fixtures.py` | Recorded liveness exchanges for 15 sources, replayed offline through `check_listing`; three Taleo cases are strict expected failures (a known gap) |
 | `test_pipeline.py`, `test_closure.py` | The shared write path: idempotency (a second ingest of the same snapshot adds 0 rows), caps, and the closure simulation (50 postings dropped from a complete fixture board are hidden and closed with `closed_reason` `delisted` by the first reconcile) |
 | `test_queue.py`, `test_run.py`, `test_report.py` | The queue (claim, lease expiry, attempts), a runner end to end on SQLite with a fake adapter, the report |
@@ -2026,7 +2082,9 @@ How to run them:
 - Board fetches use public JSON or RSS feeds intended for consumption, or a
   platform's public pages read politely. No login-walled scraping, no bypassing
   a bot check, no headless browser. A source that blocks us is disabled and the
-  reason recorded.
+  reason recorded. A bot check is taken as the site's answer: the request is
+  not repeated, and after three in a row the site is left alone for the rest
+  of the run and reported (`http.SiteChallenge`).
 - Liveness checks use the same public APIs (or the public posting page), at
   most 2 requests in flight per host, and never judge a bot wall.
 - LinkedIn data comes only from the guest API/JobSpy at low trust, is never

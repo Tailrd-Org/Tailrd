@@ -1354,8 +1354,13 @@ class ATSScraper:
         Returns (listings, complete, total_on_board). complete=False (board at
         the 2000-posting ceiling, page cap or deadline hit, or the list moved
         mid-crawl) tells reconciliation not to vote on removals.
+
+        Workday's bot check ends the crawl at once (http.SiteChallenge): the
+        request is not repeated and no later page is asked for, and a tenant
+        on a zone being left alone sends nothing at all.
         """
         from backend.data.company_registry import load_workday_bases
+        from backend.ingest.core import http as crawl_http
 
         cxs_base = load_workday_bases().get(slug, "")
         if not cxs_base:
@@ -1384,6 +1389,7 @@ class ATSScraper:
             ):
                 stopped_early = True
                 break
+            crawl_http.raise_if_blocked(list_url)
             await _pace(host)
             response = await client.post(
                 list_url,
@@ -1395,6 +1401,7 @@ class ATSScraper:
                 },
                 headers={"Accept": "application/json", "Content-Type": "application/json"},
             )
+            crawl_http.raise_for_challenge(response, list_url)
             response.raise_for_status()
             data = response.json()
             postings = data.get("jobPostings", []) or []
@@ -1512,16 +1519,21 @@ async def fetch_workday_detail(
     GET {cxs_base}{externalPath} → jobPostingInfo. Called for NEW jobs only,
     one request per job, same budget shape as the SmartRecruiters detail fetch.
     Returns {"description": str, "employment_type": str}; empty dict on miss.
+    Raises http.SiteChallenge when Workday answers with its bot check, or is
+    being left alone after doing so (then nothing is sent).
     """
     from backend.data.company_registry import load_workday_bases
+    from backend.ingest.core import http as crawl_http
 
     cxs_base = (load_workday_bases().get(slug, "") or "").rstrip("/")
     if not cxs_base or not detail_ref:
         return {}
 
     url = f"{cxs_base}{detail_ref}"
+    crawl_http.raise_if_blocked(url)
     await _pace(_host_of(url))
     response = await client.get(url, headers={"Accept": "application/json"})
+    crawl_http.raise_for_challenge(response, url)
     response.raise_for_status()
     info = (response.json() or {}).get("jobPostingInfo") or {}
 

@@ -259,7 +259,9 @@ async def cron_ats(
     Each snapshot goes through ingest/core/pipeline.ingest_snapshot, the
     write path the v2 runner shares. Per-board failures are isolated and
     recorded in source_health; a board failing repeatedly is skipped for a
-    cooldown (circuit breaker) instead of burning the run's budget. Only
+    cooldown (circuit breaker) instead of burning the run's budget. A board
+    a site's bot check answered for (http.SiteChallenge: Workday's) is
+    counted in "boards_blocked" instead and its breaker left alone. Only
     US/Canada postings are kept, and only entry-level ones from the boards
     crawled before scraper v2 unless CRON_ATS_V2_CATALOGUE is on
     (v2_catalogue_enabled: then every board and every experience level, a
@@ -274,6 +276,7 @@ async def cron_ats(
     "boards_skipped_v2", a key the response carries only while the flag is on.
     """
     try:
+        from backend.ingest.core.http import SiteChallenge
         from backend.services.ats_scraper import ATSScraper
         from backend.services import source_health
         from backend.data import company_registry
@@ -326,17 +329,29 @@ async def cron_ats(
         runnable.sort(key=lambda board: pipeline.crawled_at(
             health_map.get(f"{board[0]}:{board[1]}")))
         deferred: list[tuple[str, str, str]] = []
+        blocked_zones: set[str] = set()
 
         async with httpx.AsyncClient(timeout=30) as client, aclosing(
             _crawl_boards(scraper, client, runnable, deferred=deferred)
         ) as crawl:
             async for (platform, slug, company_name), snapshot, error in crawl:
+                if isinstance(error, SiteChallenge):
+                    # The site's bot check, and no fault of this board's:
+                    # nothing for its breaker. The zone is left alone once
+                    # it has answered that way three times in a row.
+                    totals["boards_blocked"] += 1
+                    blocked_zones.add(error.zone)
+                    continue
                 if error is not None:
                     totals["boards_failed"] += 1
                     pipeline.record_board_failure(
                         db, f"{platform}:{slug}", platform, slug, pipeline.safe_error(error))
                     continue
                 await pipeline.ingest_snapshot(db, client, snapshot, ctx)
+
+        if blocked_zones:
+            logger.warning("cron-ats: %d boards not crawled, a bot check answered for %s",
+                           totals["boards_blocked"], ", ".join(sorted(blocked_zones)))
 
         # Never started: no success stamp, and first in line next time.
         totals["boards_deferred"] = len(deferred)

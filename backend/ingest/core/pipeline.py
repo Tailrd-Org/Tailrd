@@ -68,6 +68,7 @@ def crawled_at(health) -> datetime.datetime:
 
 async def crawl_boards(scraper, client, boards: list[tuple[str, str, str]],
                        concurrency: int, *, per_host: int = 1,
+                       per_zone: Optional[int] = None,
                        deferred: Optional[list] = None):
     """Crawl boards concurrently, yielding ((platform, slug, name), snapshot,
     error) as each one finishes. At most ``concurrency`` crawls are in flight
@@ -75,16 +76,23 @@ async def crawl_boards(scraper, client, boards: list[tuple[str, str, str]],
     failed crawl yields its exception in place of a snapshot, so one bad board
     never sinks the run.
 
+    ``per_zone`` caps the boards in flight on one zone (http.ZONES: every
+    Workday tenant is a host of its own, and all of them one network). The
+    runner passes it; cron-ats does not, and keeps the handful of Workday
+    tenants at once it has always crawled with.
+
     A slot is handed on the moment its crawl finishes, not when the consumer
     next asks for a result, so the seconds spent processing a snapshot never
     leave slots idle. Once the scraper's deadline has passed no board starts:
     the rest of the queue goes to ``deferred`` for the next run."""
+    from backend.ingest.core import http
     from backend.services.ats_scraper import board_host
 
     queue = [
         (board, board_host(board[0], board[1]))
         for board in sorted(boards, key=lambda board: LAUNCH_ORDER.get(board[0], 2))
     ]
+    zones = {host: http.zone(host) for _board, host in queue}
     running: dict[asyncio.Future, tuple[tuple[str, str, str], str]] = {}
     finished: asyncio.Queue = asyncio.Queue()
     closing = False
@@ -104,14 +112,18 @@ async def crawl_boards(scraper, client, boards: list[tuple[str, str, str]],
             queue.clear()
             return
         busy = Counter(host for _board, host in running.values())
+        busy_zone = Counter(zones[host] for _board, host in running.values())
         i = 0
         while i < len(queue) and len(running) < concurrency:
             board, host = queue[i]
-            if busy[host] >= per_host:
+            zone = zones[host]
+            if busy[host] >= per_host or (
+                    per_zone is not None and zone != host and busy_zone[zone] >= per_zone):
                 i += 1
                 continue
             queue.pop(i)
             busy[host] += 1
+            busy_zone[zone] += 1
             task = asyncio.ensure_future(crawl(board))
             running[task] = (board, host)
             task.add_done_callback(finish)
@@ -143,6 +155,9 @@ def new_totals() -> dict:
         "total_found": 0, "new_jobs": 0, "refreshed": 0, "edited": 0,
         "removed": 0, "revived": 0, "cross_source_twins_hidden": 0,
         "boards_failed": 0, "boards_skipped_cooldown": 0,
+        # Boards a site's bot check kept us from (http.SiteChallenge): not
+        # failures, and not counted against a breaker.
+        "boards_blocked": 0,
         "boards_partial": 0, "partial_confirmed": 0, "urls_migrated": 0,
         "boards_deferred": 0, "off_target": 0, "reparsed": 0, "recountried": 0,
         "retitled": 0, "relabeled": 0,
@@ -153,10 +168,11 @@ def new_totals() -> dict:
 
 
 def new_caps() -> dict:
-    """What the storage caps (limits.json) and the detail budgets held back
-    in a run: postings not stored, by reason, and descriptions cut."""
+    """What the storage caps (limits.json), the detail budgets and a site's
+    bot check held back in a run: postings not stored, by reason, and
+    descriptions cut."""
     return {"too_old": 0, "company_cap": 0, "run_cap": 0, "storage": 0, "deadline": 0,
-            "detail_budget": 0, "descriptions_cut": 0}
+            "detail_budget": 0, "detail_blocked": 0, "descriptions_cut": 0}
 
 
 @dataclass
@@ -758,10 +774,14 @@ async def _fill_descriptions(client, snapshot, jobs: list, ctx: IngestContext) -
     """Give each job its sanitized description, fetching it for platforms
     whose list payload has none (one request each, ``ctx.detail_concurrency``
     at once, within the detail budgets). Returns the jobs to store: one the
-    budget could not cover waits for the board's next crawl, while one whose
-    request failed is stored without a description, as cron-ats always did."""
+    budget could not cover waits for the board's next crawl, and so does one
+    whose request met the site's bot check (stored now it would stay without
+    a description, since only a new posting gets a detail request), while one
+    whose request failed is stored without a description, as cron-ats always
+    did."""
     from backend.data.company_registry import SUPPORTED_PLATFORMS, load_board_config
     from backend.ingest.adapters import adapter_enabled, get_adapter
+    from backend.ingest.core import http
     from backend.services import ats_scraper
     from backend.services.description_extractor import (
         extract_smartrecruiters_from_url,
@@ -797,6 +817,7 @@ async def _fill_descriptions(client, snapshot, jobs: list, ctx: IngestContext) -
 
     gate = asyncio.Semaphore(ctx.detail_concurrency)
     config = load_board_config(platform, slug) if adapter is not None else None
+    blocked: set[int] = set()
 
     async def fetch(job):
         async with gate:
@@ -815,11 +836,16 @@ async def _fill_descriptions(client, snapshot, jobs: list, ctx: IngestContext) -
                     job.employment_type = detail["employment_type"]
                 if detail.get("apply_url") and not job.apply_url:
                     job.apply_url = detail["apply_url"]
+            except http.SiteChallenge:
+                blocked.add(id(job))
             except Exception:
                 job.description = ""
 
     if pending:
         await asyncio.gather(*(fetch(job) for job in pending))
+    if blocked:
+        ctx.caps["detail_blocked"] += len(blocked)
+        keep = [job for job in keep if id(job) not in blocked]
     for job in keep:
         description = (job.description or "").strip()
         job.description = sanitize_description(description) if description else ""
