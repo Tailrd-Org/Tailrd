@@ -329,6 +329,35 @@ async def test_without_per_zone_every_tenant_is_a_host_of_its_own(tenants):
     assert scraper.most["myworkdayjobs.com"] > 2
 
 
+@pytest.mark.asyncio
+async def test_cron_ats_caps_a_zone_once_the_owner_sets_the_cap(tenants, monkeypatch):
+    """CRON_ATS_PER_ZONE, a Vercel variable, is the lever for the day cron-ats
+    starts reporting boards_blocked. Unset, cron-ats crawls as it always has."""
+    from backend.routers import github_sources
+
+    scraper = Recorder()
+    results = [item async for item in github_sources._crawl_boards(scraper, None, tenants, 10)]
+    assert len(results) == 18 and scraper.most["myworkdayjobs.com"] > 2
+
+    monkeypatch.setattr(github_sources, "CRON_ATS_PER_ZONE", 2)
+    scraper = Recorder()
+    results = [item async for item in github_sources._crawl_boards(scraper, None, tenants, 10)]
+    assert len(results) == 18 and not any(error for _b, _s, error in results)
+    assert scraper.most["myworkdayjobs.com"] == 2
+    assert scraper.most_at_once > 2  # the other sites still fill the slots
+
+
+@pytest.mark.parametrize("value, cap", [
+    ("2", 2), (" 3 ", 3), (None, None), ("", None), ("0", None), ("-1", None),
+    ("two", None), ("1.5", None),
+])
+def test_the_cron_ats_zone_cap_is_a_positive_whole_number_or_no_cap(value, cap):
+    """A typo in the variable must not stop the router from loading."""
+    from backend.routers import github_sources
+
+    assert github_sources._zone_cap(value) == cap
+
+
 def test_the_runner_asks_a_zone_for_two_boards_at_once():
     assert runner.parse_args([]).per_zone == 2
     assert runner.parse_args(["--per-zone", "1"]).per_zone == 1

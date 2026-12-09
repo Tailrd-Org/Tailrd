@@ -78,8 +78,9 @@ async def crawl_boards(scraper, client, boards: list[tuple[str, str, str]],
 
     ``per_zone`` caps the boards in flight on one zone (http.ZONES: every
     Workday tenant is a host of its own, and all of them one network). The
-    runner passes it; cron-ats does not, and keeps the handful of Workday
-    tenants at once it has always crawled with.
+    runner passes it; cron-ats passes it only when CRON_ATS_PER_ZONE is set,
+    and otherwise keeps the handful of Workday tenants at once it has always
+    crawled with.
 
     A slot is handed on the moment its crawl finishes, not when the consumer
     next asks for a result, so the seconds spent processing a snapshot never

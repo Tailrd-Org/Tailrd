@@ -456,7 +456,8 @@ What the code does about it (`core/http.py`, `test_bot_check.py`):
   (`myworkdayjobs.com`, `myworkdaysite.com`). The runner crawls at most
   `--per-zone` (2) boards of a zone at once, whatever `--concurrency` is.
   `cron-ats` passes no such cap and keeps its 6 boards at once, which is all
-  it has ever sent.
+  it has ever sent, unless the Vercel variable `CRON_ATS_PER_ZONE` is set:
+  that is the lever for the day its response carries `boards_blocked`.
 - A response marked `cf-mitigated: challenge` raises `http.SiteChallenge`. The
   request is not repeated and the board asks for no further page. After
   `CHALLENGE_STREAK` (3) such answers in a row from one zone, the zone is left
@@ -748,7 +749,7 @@ the database. `GET /jobs/ingest-metrics` is the older snapshot the
 | Runs as | A Vercel function, 300 s | A GitHub Actions job, hours |
 | Boards per call | One shard (~150 boards), the least recently crawled | Every enabled board, least recently crawled first |
 | Time boxes | List 150 s, insert 220 s | `--budget-minutes` (170) |
-| Concurrency | 6 boards, one per API host | `--concurrency` 20, `--per-host` 2, `--per-zone` 2 |
+| Concurrency | 6 boards, one per API host (and `CRON_ATS_PER_ZONE` per zone, if set) | `--concurrency` 20, `--per-host` 2, `--per-zone` 2 |
 | Detail requests | 40 a run, 10 a board | 200 a board |
 | Also does | Nothing else | Registry mirror, lifecycle sweeps, run log |
 | Failures land in | `source_health` | `source_health`, `scrape_tasks`, `scrape_runs` |
@@ -1781,7 +1782,10 @@ with the next deployment, and no workflow sets it.
    (DECISIONS 11), and deploy. Left at 400 MB, the stop ends inserting for
    every board, internships included, within weeks.
 3. Set `CRON_ATS_V2_CATALOGUE=1` on Vercel and redeploy. `cron-ats` then
-   stores every level from every enabled board, one shard of nine a call.
+   stores every level from every enabled board, one shard of nine a call. A
+   shard then holds 61 to 88 Workday boards where it held 15 to 18, so watch
+   `boards_blocked` in its responses (the `scrape-jobs.yml` log); if it
+   appears, set `CRON_ATS_PER_ZONE=2`.
 4. Create the ingest role and the `INGEST_DATABASE_URL` secret (see
    "ingest.yml: daily, heavy") and run the `Ingest` workflow once by hand.
    Read its summary: `new_jobs` in `totals`, `caps`, `boards_failed`,
@@ -1866,6 +1870,7 @@ On Vercel (the endpoints):
 | `CRON_ATS_LIST_BUDGET_SECONDS` | 150 | Wall-clock budget for paging big boards past their head pages |
 | `CRON_ATS_INSERT_BUDGET_SECONDS` | 220 | Wall-clock budget for inserting new rows; refreshing and reconciling go on after it |
 | `CRON_ATS_CONCURRENCY` | 6 | Boards crawled at once (never two per API host) |
+| `CRON_ATS_PER_ZONE` | unset | Boards of one zone (Workday's tenants) `cron-ats` crawls at once. Unset is no cap beyond `CRON_ATS_CONCURRENCY`; set it (2 is the runner's) if `cron-ats` reports `boards_blocked` |
 | `WORKDAY_MAX_PAGES` | 100 | Workday list pages (20 postings each) per board; do not pin to 8 |
 | `SMARTRECRUITERS_MAX_PAGES` | 20 | SmartRecruiters list pages (100 postings each) per board |
 | `ATS_PER_HOST_INTERVAL` | 0.35 | Seconds between requests to one API host (the five older connectors) |

@@ -195,6 +195,24 @@ CRON_ATS_INSERT_BUDGET_SECONDS = float(os.getenv("CRON_ATS_INSERT_BUDGET_SECONDS
 # pace; the parallelism is mostly Workday tenants, each its own host.
 CRON_ATS_CONCURRENCY = max(1, int(os.getenv("CRON_ATS_CONCURRENCY", "6")))
 
+
+def _zone_cap(value: Optional[str]) -> Optional[int]:
+    """CRON_ATS_PER_ZONE as a cap: a positive whole number, else None (unset,
+    empty, 0 or anything else), so a typo in the variable never stops this
+    router from loading."""
+    try:
+        cap = int((value or "").strip())
+    except ValueError:
+        return None
+    return cap if cap > 0 else None
+
+
+# Boards of one zone crawled at once (http.ZONES: every Workday tenant is a
+# host of its own, and all of them one network behind one bot check). Unset is
+# no cap beyond CRON_ATS_CONCURRENCY, which is what this endpoint has always
+# sent. Set it on Vercel if the response starts carrying boards_blocked.
+CRON_ATS_PER_ZONE = _zone_cap(os.getenv("CRON_ATS_PER_ZONE"))
+
 # Cut-over to the v2 runner (.github/workflows/ingest.yml). With
 # INGEST_V2_RUNNER=1 on Vercel this endpoint stands aside for any board whose
 # last successful crawl is under V2_RUNNER_FRESH_HOURS old, so the two never
@@ -242,8 +260,10 @@ def _crawl_boards(scraper, client, boards: list[tuple[str, str, str]],
                   concurrency: int = CRON_ATS_CONCURRENCY,
                   deferred: Optional[list] = None):
     """pipeline.crawl_boards with cron-ats's defaults: CRON_ATS_CONCURRENCY
-    boards at once, one per API host."""
-    return pipeline.crawl_boards(scraper, client, boards, concurrency, deferred=deferred)
+    boards at once, one per API host, and CRON_ATS_PER_ZONE per zone when the
+    variable is set."""
+    return pipeline.crawl_boards(scraper, client, boards, concurrency,
+                                 per_zone=CRON_ATS_PER_ZONE, deferred=deferred)
 
 
 @router.post("/cron-ats")
