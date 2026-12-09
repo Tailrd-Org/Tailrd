@@ -18,6 +18,7 @@ from backend.services.na_location import (
     job_country,
     names_north_american_place,
     region_of,
+    stated_country,
 )
 
 
@@ -413,6 +414,22 @@ def test_a_bare_us_namesake_city_never_flips_a_country(city):
     # Beside anything that places it, the city is Canadian as before.
     assert job_country(f"{city}, ON", current="US") == "CA"
     assert job_country(f"{city}; Toronto", current="US") == "CA"
+
+
+@pytest.mark.parametrize("location, country", [
+    ("Toronto", "CA"), ("Calgary, Alberta, Canada", "CA"), ("Austin, TX", "US"),
+    ("Remote - US", "US"), ("Waterloo, ON", "CA"), ("Richmond; Toronto", "CA"),
+    ("Richmond, VA", "US"),
+    # North American, but in no country the text names.
+    ("Richmond", None), ("Burlington", None), ("Waterloo", None), ("Remote", None),
+    ("Remote - North America", None), ("NA - Remote", None),
+    # Nothing North American at all.
+    ("", None), ("3 Locations", None), ("Berlin, Germany", None), ("London", None),
+])
+def test_stated_country_is_the_country_the_location_itself_names(location, country):
+    """What the location parser may take as evidence: region_of's answer
+    without the readings job_country does not trust for a country either."""
+    assert stated_country(location) == country
 
 
 @pytest.mark.parametrize("location", ["Remote", "Remote - Worldwide", "Remote - North America",
