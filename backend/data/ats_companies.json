@@ -3466,11 +3466,10 @@
       "board_slug": "isc",
       "workday_url_template": "https://isc.wd10.myworkdayjobs.com/wday/cxs/isc/isc",
       "hq_country": "CA",
-      "country": "CA",
       "sector": "government",
       "careers_url": "https://isc.wd10.myworkdayjobs.com/isc",
       "enabled": true,
-      "notes": "Operates Saskatchewan's land and personal property registries.",
+      "notes": "Operates Saskatchewan's land and personal property registries. No registry country since 2026-12-08: the board also posts outside Canada (it listed a Dublin, Ireland posting on 2026-12-08), and the country filed those jobs under Canada. The location of each posting decides now.",
       "open_postings_at_verify": 9
     },
     {
@@ -9054,11 +9053,10 @@
       "board_slug": "mckesson",
       "workday_url_template": "https://mckesson.wd3.myworkdayjobs.com/wday/cxs/mckesson/External_Careers",
       "hq_country": "US",
-      "country": "US",
       "sector": "healthcare",
       "careers_url": "https://mckesson.wd3.myworkdayjobs.com/External_Careers",
       "enabled": true,
-      "notes": "Canada: 198 of 707 postings. US distributor; McKesson Canada roles are about a quarter of postings.",
+      "notes": "Canada: 198 of 707 postings. US distributor; McKesson Canada roles are about a quarter of postings. No registry country since 2026-12-08: the board also posts outside the US (McKesson Canada's roles are about a quarter of its postings), and the country filed those jobs under the US. The location of each posting decides now.",
       "open_postings_at_verify": 707
     },
     {
@@ -9110,11 +9108,10 @@
       "ats_platform": "greenhouse",
       "board_slug": "prenuvo",
       "hq_country": "CA",
-      "country": "CA",
       "sector": "healthcare",
       "careers_url": "https://boards.greenhouse.io/prenuvo",
       "enabled": true,
-      "notes": "Canada: 27 of 69 postings.",
+      "notes": "Canada: 27 of 69 postings. No registry country since 2026-12-08: the board also posts outside Canada (it listed US and Australian postings on 2026-12-08), and the country filed those jobs under Canada. The location of each posting decides now.",
       "open_postings_at_verify": 69
     },
     {
@@ -9981,11 +9978,10 @@
       "ats_platform": "bamboohr",
       "board_slug": "profoundmedical",
       "hq_country": "CA",
-      "country": "CA",
       "sector": "healthcare",
       "careers_url": "https://profoundmedical.bamboohr.com/careers",
       "enabled": true,
-      "notes": "Canada: 15 of 25 postings.",
+      "notes": "Canada: 15 of 25 postings. No registry country since 2026-12-08: the board also posts outside Canada (it listed US, German, Peruvian and Colombian postings on 2026-12-08), and the country filed those jobs under Canada. The location of each posting decides now.",
       "open_postings_at_verify": 25
     },
     {
@@ -13244,11 +13240,11 @@
       "board_slug": "easyservice-bon_secours_careers",
       "workday_url_template": "https://wd5.myworkdaysite.com/wday/cxs/easyservice/bon_secours_careers",
       "hq_country": "US",
-      "country": "US",
       "sector": "healthcare",
       "careers_url": "https://wd5.myworkdaysite.com/recruiting/easyservice/bon_secours_careers",
-      "enabled": true,
-      "open_postings_at_verify": 34
+      "enabled": false,
+      "open_postings_at_verify": 34,
+      "disabled_reason": "Not a North American board: all 34 postings are in Ireland (Cork, Tralee, Limerick, Dublin, Galway; checked 2026-12-08). It is the Bon Secours hospital group in Ireland, and the registry country filed its jobs under the US."
     },
     {
       "company_name": "Bon Secours Mercy Health (Mercy Health)",
@@ -18577,11 +18573,10 @@
       "board_slug": "myhrabc",
       "workday_url_template": "https://myhrabc.wd5.myworkdayjobs.com/wday/cxs/myhrabc/Global",
       "hq_country": "US",
-      "country": "US",
       "sector": "healthcare",
       "careers_url": "https://myhrabc.wd5.myworkdayjobs.com/Global",
       "enabled": true,
-      "notes": "US share ~38% of postings (multinational); SimplifyJobs intern/new-grad lists show 8 listings for this board (1 active)",
+      "notes": "US share ~38% of postings (multinational); SimplifyJobs intern/new-grad lists show 8 listings for this board (1 active) No registry country since 2026-12-08: the board also posts outside the US (it is the tenant's Global site, and the US share is about 38%), and the country filed those jobs under the US. The location of each posting decides now.",
       "open_postings_at_verify": 1010
     },
     {
@@ -22037,11 +22032,10 @@
       "board_slug": "henryschein",
       "workday_url_template": "https://henryschein.wd1.myworkdayjobs.com/wday/cxs/henryschein/External_Careers",
       "hq_country": "US",
-      "country": "US",
       "sector": "healthcare",
       "careers_url": "https://henryschein.wd1.myworkdayjobs.com/External_Careers",
       "enabled": true,
-      "notes": "US share ~39% of postings (multinational); SimplifyJobs intern/new-grad lists show 6 listings for this board (0 active)",
+      "notes": "US share ~39% of postings (multinational); SimplifyJobs intern/new-grad lists show 6 listings for this board (0 active) No registry country since 2026-12-08: the board also posts outside the US (the US share is about 39%), and the country filed those jobs under the US. The location of each posting decides now.",
       "open_postings_at_verify": 249
     },
     {
@@ -25881,12 +25875,12 @@
       "ats_platform": "ashby",
       "board_slug": "hinge-health",
       "hq_country": "US",
-      "country": "US",
       "sector": "healthcare",
       "careers_url": "https://jobs.ashbyhq.com/hinge-health",
       "enabled": false,
       "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; SimplifyJobs intern/new-grad lists show 1 listings for this board (0 active)",
-      "open_postings_at_verify": 75
+      "open_postings_at_verify": 75,
+      "notes": "No registry country since 2026-12-08: the board also posts outside the US (it listed Bengaluru and Montreal postings on 2026-12-08), and the country filed those jobs under the US. The location of each posting decides now."
     },
     {
       "company_name": "Chick-fil-A",
@@ -25986,12 +25980,12 @@
       "ats_platform": "ashby",
       "board_slug": "openloophealth",
       "hq_country": "US",
-      "country": "US",
       "sector": "healthcare",
       "careers_url": "https://jobs.ashbyhq.com/openloophealth",
       "enabled": false,
       "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; SimplifyJobs intern/new-grad lists show 1 listings for this board (0 active)",
-      "open_postings_at_verify": 70
+      "open_postings_at_verify": 70,
+      "notes": "No registry country since 2026-12-08: the board also posts outside the US (it listed a Toronto posting on 2026-12-08), and the country filed those jobs under the US. The location of each posting decides now."
     },
     {
       "company_name": "Unum",

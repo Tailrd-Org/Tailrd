@@ -86,14 +86,25 @@ def _site_boards():
             if ".myworkdaysite.com/" in (entry.get("workday_url_template") or "")]
 
 
-def test_the_23_held_boards_are_back_in_service():
+# Bon Secours' site is the hospital group in Ireland: every posting was in
+# Cork, Tralee, Limerick, Dublin or Galway on 2026-12-08, so it is off for a
+# reason of its own (test_cron_ats_v2_catalogue pins the reason).
+NOT_NORTH_AMERICAN = {"easyservice-bon_secours_careers"}
+
+
+def test_22_of_the_23_held_boards_are_in_service_and_the_irish_one_is_off():
     boards = _site_boards()
     assert len(boards) == 23
     crawled = {slug for platform, slug, _name in company_registry.load_companies()
                if platform == "workday"}
     bases = company_registry.load_workday_bases()
+    assert NOT_NORTH_AMERICAN < {entry["board_slug"] for entry in boards}
     for entry in boards:
         slug = entry["board_slug"]
+        if slug in NOT_NORTH_AMERICAN:
+            assert entry.get("enabled") is False and slug not in crawled, slug
+            assert "held_workday_url_template" not in entry, slug
+            continue
         assert entry.get("enabled") is True, slug
         assert "held_workday_url_template" not in entry and "disabled_reason" not in entry, slug
         assert slug in crawled and bases[slug] == entry["workday_url_template"], slug

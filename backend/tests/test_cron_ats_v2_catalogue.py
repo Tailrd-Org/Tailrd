@@ -271,3 +271,33 @@ def test_a_board_that_moved_is_followed_and_one_that_is_gone_or_barred_is_off():
         assert not entries[key]["enabled"], key
         assert why in reason and "2026-12-08" in reason, key
         assert not reason.startswith("held: storage budget"), key
+
+
+def test_a_board_that_posts_outside_its_country_carries_no_registry_country():
+    """A registry ``country`` files every posting of the board under it and
+    switches the location filter off, so it belongs on a board that posts in
+    one country only. These did not: their own postings (the crawl of
+    2026-12-08) or the research note on the entry name other countries, and
+    Cencora's Cork, McKesson's Mississauga and Hinge Health's Bengaluru jobs
+    were stored as US ones. Without it the location decides, as on every
+    other multinational board. Bon Secours' site is the Irish hospital group:
+    every posting is in Ireland, so the board is off."""
+    entries = {f"{entry['ats_platform']}:{entry['board_slug']}": entry
+               for entry in company_registry._load_raw()}
+    countries = company_registry.load_board_countries()
+
+    for key, home in (("workday:mckesson", "US"), ("workday:myhrabc", "US"),
+                      ("workday:henryschein", "US"), ("ashby:hinge-health", "US"),
+                      ("ashby:openloophealth", "US"), ("greenhouse:prenuvo", "CA"),
+                      ("bamboohr:profoundmedical", "CA"), ("workday:isc", "CA")):
+        assert key not in countries, key
+        assert "country" not in entries[key], key
+        assert entries[key]["hq_country"] == home, key
+        assert "2026-12-08" in entries[key]["notes"], key
+
+    gone = entries["workday:easyservice-bon_secours_careers"]
+    assert not gone["enabled"]
+    assert "Ireland" in gone["disabled_reason"] and "2026-12-08" in gone["disabled_reason"]
+    assert not gone["disabled_reason"].startswith("held: storage budget")
+    # A hospital system that names its sites by building still needs its country.
+    assert countries["workday:hcahealthcare"] == "US"
