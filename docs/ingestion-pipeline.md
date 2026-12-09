@@ -644,11 +644,11 @@ exist is in "Storage and transfer".
 
 | Key | Now | Effect |
 |---|---|---|
-| `max_live_per_company` | 60 | Live rows (active or stale) one employer may hold, counted by the company name on the listing. Only crawled (`ats`) rows above the student levels count: internship and new grad rows, and LinkedIn, Indeed and GitHub-list rows of the same name, do not. A board whose employer is at the cap inserts no more until rows close, except student postings (a new posting whose level is internship or new grad), which the cap never holds back |
+| `max_live_per_company` | 150 | Live rows (active or stale) one employer may hold, counted by the company name on the listing. Only crawled (`ats`) rows above the student levels count: internship and new grad rows, and LinkedIn, Indeed and GitHub-list rows of the same name, do not. A board whose employer is at the cap inserts no more until rows close, except student postings (a new posting whose level is internship or new grad), which the cap never holds back |
 | `skip_posted_older_than_days` | 90 | A new posting the source dates older than this at first sight is not stored |
 | `description_max_chars` | 12000 | The stored description is cut here; hashes and extraction read the whole text. 12,000 keeps every stored description whole (p99 10,073, max 11,817 on the dev branch) |
 | `max_new_rows_per_run` | 15000 | New rows one run may insert |
-| `stop_inserting_at_mb` | 400 | `pg_database_size` above this stops inserting for the rest of the run (read before the first insert and every 500 inserts); refreshing and reconciling go on |
+| `stop_inserting_at_mb` | 2000 | `pg_database_size` above this stops inserting for the rest of the run (read before the first insert and every 500 inserts); refreshing and reconciling go on |
 
 What a run held back is in its `caps` counters (`too_old`, `company_cap`,
 `run_cap`, `storage`, `deadline`, `detail_budget`, `detail_blocked`,
@@ -1202,15 +1202,22 @@ errors and stops asking for the session if the route is missing (405, or a
 
 ## Storage and transfer
 
-Tailrd runs on Neon's free plan, and two of its limits shaped the whole
-ingestion design:
+**Since the caps were raised for Neon's Launch plan** (DECISIONS 27; the
+upgrade itself is the owner's step and comes first), the two limits below no
+longer bind: storage has no size limit and 500 GB of transfer a month is
+included. The habits they taught stay, because they are also what keeps the
+bill at a few dollars: column reads, one full re-list a day, an additive
+schema.
+
+Tailrd ran on Neon's free plan while v2 was built, and two of its limits shaped
+the whole ingestion design:
 
 - **512 MB of logical size per branch, enforced.** At the cap every write in
   the app fails: inserts, updates, deletes, sign-ups, saved jobs. On 2026-10-26
   `main` held 305.5 MB, and the dev branch 327.6 MB after run #3. The gate for
   any run or deploy is 450 MB on both. Neon's logical size runs about 36 MB
-  above `pg_database_size`, which is why the runner stops inserting at 400 MB
-  of the latter.
+  above `pg_database_size`, which is why the runner stopped inserting at 400
+  MB of the latter on that plan.
 - **5 GB of data transfer a month per project.** Reads count, whoever makes
   them, and running out suspends the database until the 1st, which takes the
   whole site down. Production alone ran at about 4.1 GB a month when the v2
@@ -1227,18 +1234,18 @@ until the next billing period or an upgrade; one that runs out of storage
 refuses writes and still serves reads. Launch has no monthly minimum: $0.106 a
 CU-hour, $0.35 a GB-month of storage with no size limit, and 500 GB of
 transfer included. So transfer, not storage, is what the free plan cannot give
-the every-level catalogue, and the caps in `limits.json` are still the ones
-sized for 512 MB.
+the every-level catalogue.
 
 How ingestion stays inside the limits:
 
-- **Caps.** `backend/ingest/data/limits.json` (see "The shared pipeline"): 60
+- **Caps.** `backend/ingest/data/limits.json` (see "The shared pipeline"): 150
   live rows an employer (student postings are exempt), nothing already older
   than 90 days at first sight, descriptions cut at 12,000 characters, inserts
-  stopped at 400 MB. About 1,100 employers share the 512 MB, so 60 spreads the
-  room instead of letting a few giants (Walmart, HCA and Dollar General each
-  list thousands of postings) fill it. The values are sized for the free plan
-  (DECISIONS 11); raise them after upgrading it.
+  stopped at 2,000 MB. On the free plan they were 60 rows and 400 MB, so that
+  about 1,100 employers could share 512 MB (DECISIONS 11). On the paid plan
+  the row cap keeps a few giants (Walmart, HCA and Dollar General each list
+  thousands of postings) from filling the feed, and the stop is only there
+  for a runaway (DECISIONS 27).
 - **Reclaim.** Descriptions of long-dead postings are the largest avoidable
   cost (below).
 - **Reads are columns, not rows.** The refresh selects the few columns it
@@ -1808,18 +1815,19 @@ production with nothing able to stop it (DECISIONS 21):
   and restores the rows an earlier level verdict hid.
 
 Why it exists: on the free Neon plan the every-level catalogue's refresh reads
-pass the 5 GB transfer cap, and its rows reach the 400 MB insert stop within
-weeks, after which no board, internships included, inserts anything. Turn it on
-only after the plan has room. A changed Vercel variable reaches the functions
+pass the 5 GB transfer cap, and its rows reached that plan's 400 MB insert stop
+within weeks, after which no board, internships included, inserted anything.
+Turn it on only after the plan has room. A changed Vercel variable reaches the functions
 with the next deployment, and no workflow sets it.
 
 **Switching every level on, in order:**
 
 1. Give the database room: the Neon plan (see "Storage and transfer").
-2. Raise `stop_inserting_at_mb` in `backend/ingest/data/limits.json`, and
-   `max_live_per_company` if an employer is to show more than 60 postings
-   (DECISIONS 11), and deploy. Left at 400 MB, the stop ends inserting for
-   every board, internships included, within weeks.
+2. Deploy the caps for the paid plan: `backend/ingest/data/limits.json` holds
+   150 live rows an employer and a 2,000 MB insert stop (DECISIONS 27). At the
+   free plan's 400 MB the stop would have ended inserting for every board,
+   internships included, within weeks. Never deploy these values on the free
+   plan: nothing else stops the database at its size limit.
 3. Set `CRON_ATS_V2_CATALOGUE=1` on Vercel and redeploy. `cron-ats` then
    stores every level from every enabled board, one shard of ten a call. A
    shard then holds 52 to 75 Workday boards where it held 15 to 18, so watch
