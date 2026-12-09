@@ -240,7 +240,20 @@ What each adapter learned the hard way:
 - **SuccessFactors.** SAP's own career hosts (`careerNN.sapsf.com`,
   `careerNN.successfactors.com`) answer every crawler with `Disallow: /`, so
   the adapter refuses them and reads the employer's Recruiting Marketing site.
-  A registry entry needs that host in `config.host`.
+  A registry entry needs that host in `config.host`. The site answers
+  `/search/` in one of two layouts, and both are read: a table
+  (`tr.data-row`), or a list of tiles (`li.job-tile`: City of Toronto, Canada
+  Post) that gives each field once for each of three screen sizes and counts
+  in a sentence ("Showing 1 to 25 of 45 Jobs", of which only the last number
+  holds past the first page). `startrow` pages both. One site may carry
+  several brands, each with its own path prefix (`/bell/job/...` and
+  `/Best-Buy-Express/job/...` on `jobs.bce.ca`); the search without a prefix
+  lists them all, and a posting keeps its prefix. A date is read month first
+  or day first ("Dec 8, 2026", "8 Dec 2026"). Not read: a site whose
+  `/search/` shows no result list (City of Brampton, Ontario Power
+  Generation). A site whose rows name no place (City of Toronto, City of
+  Ottawa, IESO) is stored under its board's `country`, with no province or
+  city.
 - **Taleo and SuccessFactors claim no posting URLs and have no `check_alive`,
   on purpose.** An adapter that owns a URL replaces the generic page check,
   which already knows things the adapters did not (Taleo's "Career Section
