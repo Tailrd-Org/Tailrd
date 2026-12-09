@@ -256,10 +256,23 @@ def test_a_board_that_moved_is_followed_and_one_that_is_gone_or_barred_is_off():
 
     for old, new in (("lever:anyscale", "ashby:anyscale"),
                      ("greenhouse:iterable", "ashby:iterable"),
-                     ("ashby:axiom", "ashby:axiom-co")):
+                     ("ashby:axiom", "ashby:axiom-co"),
+                     # These three still answered, with an empty list: the
+                     # employer had moved its postings to another platform.
+                     ("ashby:mercury", "greenhouse:mercury"),
+                     ("greenhouse:thinkific", "ashby:thinkific"),
+                     ("greenhouse:webflow", "ashby:webflow")):
         assert old not in entries and old not in catalogue
         assert entries[new]["enabled"] and new in catalogue
         assert "2026-12-08" in entries[new]["notes"]
+
+    # Nasdaq left Workday for Greenhouse too. It was held for the storage
+    # budget and still is, so it comes on with the other held boards.
+    assert "workday:nasdaq" not in entries
+    nasdaq = entries["greenhouse:nasdaq"]
+    assert not nasdaq["enabled"] and "workday_url_template" not in nasdaq
+    assert nasdaq["disabled_reason"].startswith("held: storage budget")
+    assert "2026-12-08" in nasdaq["notes"]
 
     off = {"ashby:cursor": "404", "greenhouse:xai": "404",
            "icims:careers-oregonlottery": "job search page",

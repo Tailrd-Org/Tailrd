@@ -246,12 +246,13 @@
     },
     {
       "company_name": "Mercury",
-      "ats_platform": "ashby",
+      "ats_platform": "greenhouse",
       "board_slug": "mercury",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=mercury.com&sz=128",
       "enabled": true,
       "sector": "technology",
-      "hq_country": "US"
+      "hq_country": "US",
+      "notes": "Moved from Ashby, whose board mercury still answers but lists nothing, to the Greenhouse board mercury (64 postings on job-boards.greenhouse.io/mercury; checked 2026-12-08)."
     },
     {
       "company_name": "Mintlify",
@@ -1420,12 +1421,13 @@
     },
     {
       "company_name": "Thinkific",
-      "ats_platform": "greenhouse",
+      "ats_platform": "ashby",
       "board_slug": "thinkific",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=thinkific.com&sz=128",
       "enabled": true,
       "sector": "technology",
-      "hq_country": "CA"
+      "hq_country": "CA",
+      "notes": "Moved from Greenhouse, whose board thinkific still answers but lists nothing, to the Ashby board thinkific (4 postings on jobs.ashbyhq.com/thinkific; checked 2026-12-08)."
     },
     {
       "company_name": "Toast",
@@ -1511,12 +1513,13 @@
     },
     {
       "company_name": "Webflow",
-      "ats_platform": "greenhouse",
+      "ats_platform": "ashby",
       "board_slug": "webflow",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=webflow.com&sz=128",
       "enabled": true,
       "sector": "technology",
-      "hq_country": "US"
+      "hq_country": "US",
+      "notes": "Moved from Greenhouse, whose board webflow still answers but lists nothing, to the Ashby board webflow (31 postings on jobs.ashbyhq.com/webflow; checked 2026-12-08)."
     },
     {
       "company_name": "Workleap",
@@ -23640,15 +23643,15 @@
     },
     {
       "company_name": "Nasdaq",
-      "ats_platform": "workday",
+      "ats_platform": "greenhouse",
       "board_slug": "nasdaq",
-      "workday_url_template": "https://nasdaq.wd1.myworkdayjobs.com/wday/cxs/nasdaq/Global_External_Site",
       "hq_country": "US",
       "sector": "finance_banking",
-      "careers_url": "https://nasdaq.wd1.myworkdayjobs.com/Global_External_Site",
+      "careers_url": "https://job-boards.greenhouse.io/nasdaq",
       "enabled": false,
-      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; US share ~27% of postings (multinational); other sites: US_External_Career_Site(4); SimplifyJobs intern/new-grad lists show 20 listings for this board (2 active)",
-      "open_postings_at_verify": 168
+      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-12-08 on Greenhouse (125 postings, 64 of them in the US or Canada)",
+      "open_postings_at_verify": 125,
+      "notes": "Moved from Workday, whose site Global_External_Site lists nothing now, to the Greenhouse board nasdaq (checked 2026-12-08)."
     },
     {
       "company_name": "Protiviti",
