@@ -295,6 +295,15 @@ regional utilities, Job Bank searches), and `hq_country`, which every entry
 has, only says where the employer is based. `load_board_countries()` reads
 `country` and never `hq_country`.
 
+A wrong `country` is silent: the board's foreign jobs are simply stored as US
+or Canadian ones. On 2026-12-08 the flag came off eight boards whose own
+postings or research notes named other countries (McKesson, Cencora, Henry
+Schein, Hinge Health, OpenLoop, Prenuvo, Profound Medical, ISC), which leaves
+814 entries with one; `test_cron_ats_v2_catalogue.py` pins the eight. Before
+giving a board a `country`, read its listing for a place outside it. HCA
+Healthcare keeps its `US`: it names its sites by building, which only the flag
+can place, at the cost of a few London Bridge Hospital postings read as US.
+
 Each runner run mirrors the registry into the `companies` table: one row per
 `ats` and `ats_token`, carrying the name, domain (from the curated logo URL),
 country (`hq_country`, else the board's `country`), sector, `careers_url`,
@@ -410,7 +419,9 @@ are fetched per NEW job only, within the detail budgets (see "The shared
 pipeline").
 
 Some tenants are on `wdN.myworkdaysite.com` instead of `myworkdayjobs.com`
-(HCA, UPenn, the University of Washington, Sutter and others: 23 boards). Their
+(HCA, UPenn, the University of Washington, Sutter and others: 23 boards, 22 of
+them crawled, because the Bon Secours site is the hospital group in Ireland and
+is off). Their
 public posting URLs are `https://{host}/recruiting/{tenant}/{site}/job/...`,
 and `workday_public_base()` builds that base for the host (every other host
 uses `https://{host}/{site}`). A bare 200 proves nothing there, because a
@@ -539,6 +550,24 @@ and trust"), `board_key` and `external_id`; a `fingerprint`; `company_id` when
 the `companies` table has the board; `apply_url` when the source gives one; and
 the description, cut at `description_max_chars`.
 
+The location columns come from one place,
+`listing_freshness.location_derived_fields`. `na_location.job_country` picks
+the country: the board's registry `country`, else what the location says, else
+the Workday path hint, else `US` for a crawled row. `location_parser` splits
+the text into places (`locations_json`; a posting open in five cities is one
+row); the first place gives `city` and `region`, and every place feeds
+`location_search`, which the city and province filters read. A city named
+alone gets its province or state from `backend/data/city_regions.json` (387
+Canadian and 548 US cities, 140 of which mean one place with no country at
+all): "Toronto" is Ontario, and "Vancouver" is British Columbia on a Canadian
+row and Washington on a US one. The parser takes a country only from positive
+evidence, the board's registry country or one the location itself states
+(`na_location.stated_country`), never from the fallback, so a bare
+"Burlington" or "Richmond" on a board with no country is stored without a
+province. A stored row takes a new reading when its board is next crawled
+(`reparsed` in the run's totals), and `backend/scripts/backfill_locations.py`
+covers the rows no crawl reaches.
+
 `external_id` is `{platform}:{slug}:{the source's own posting id}`. The refresh
 matches a listing by URL first; one whose URL is not stored falls back to the
 `external_id` on the same `board_key`, and that row's URL moves to the new one.
@@ -582,7 +611,8 @@ exist is in "Storage and transfer".
 | `stop_inserting_at_mb` | 400 | `pg_database_size` above this stops inserting for the rest of the run (read before the first insert and every 500 inserts); refreshing and reconciling go on |
 
 What a run held back is in its `caps` counters (`too_old`, `company_cap`,
-`run_cap`, `storage`, `deadline`, `detail_budget`, `descriptions_cut`) and
+`run_cap`, `storage`, `deadline`, `detail_budget`, `detail_blocked`,
+`descriptions_cut`) and
 `inserting_stopped` (`run_cap`, `storage` or `deadline`). They appear in the
 `cron-ats` response and in `scrape_runs.stats`.
 
@@ -1148,6 +1178,17 @@ ingestion design:
 
 Compute is capped too (100 CU-hours a month per project, dev branches
 included), so let a dev branch suspend when it is idle.
+
+**The plans on 2026-12-08** (Neon's plans page; read it again before relying
+on these). Free now gives 1 GB of storage a project, where everything above
+was sized for 512 MB, with the same 100 CU-hours and 5 GB of transfer a
+project a month. A project that runs out of transfer or compute is suspended
+until the next billing period or an upgrade; one that runs out of storage
+refuses writes and still serves reads. Launch has no monthly minimum: $0.106 a
+CU-hour, $0.35 a GB-month of storage with no size limit, and 500 GB of
+transfer included. So transfer, not storage, is what the free plan cannot give
+the every-level catalogue, and the caps in `limits.json` are still the ones
+sized for 512 MB.
 
 How ingestion stays inside the limits:
 
@@ -1729,11 +1770,31 @@ production with nothing able to stop it (DECISIONS 21):
 Why it exists: on the free Neon plan the every-level catalogue's refresh reads
 pass the 5 GB transfer cap, and its rows reach the 400 MB insert stop within
 weeks, after which no board, internships included, inserts anything. Turn it on
-only after the plan has room (and `limits.json` is raised, DECISIONS 11). The
-order is: the `INGEST_DATABASE_URL` secret, one run of `ingest.yml` by hand
-while watching size and transfer, then `INGEST_V2_RUNNER=1`, then
-`CRON_ATS_V2_CATALOGUE=1`. A changed Vercel variable reaches the functions with
-the next deployment, and no workflow sets it.
+only after the plan has room. A changed Vercel variable reaches the functions
+with the next deployment, and no workflow sets it.
+
+**Switching every level on, in order:**
+
+1. Give the database room: the Neon plan (see "Storage and transfer").
+2. Raise `stop_inserting_at_mb` in `backend/ingest/data/limits.json`, and
+   `max_live_per_company` if an employer is to show more than 60 postings
+   (DECISIONS 11), and deploy. Left at 400 MB, the stop ends inserting for
+   every board, internships included, within weeks.
+3. Set `CRON_ATS_V2_CATALOGUE=1` on Vercel and redeploy. `cron-ats` then
+   stores every level from every enabled board, one shard of nine a call.
+4. Create the ingest role and the `INGEST_DATABASE_URL` secret (see
+   "ingest.yml: daily, heavy") and run the `Ingest` workflow once by hand.
+   Read its summary: `new_jobs` in `totals`, `caps`, `boards_failed`,
+   `boards_deferred`, `database_mb`, and `boards_blocked` with `blocked` (see
+   "Workday's bot check").
+5. After a green run, set `INGEST_V2_RUNNER=1` on Vercel and redeploy, so
+   `cron-ats` leaves the runner's boards to it.
+
+The switch comes before the secret, or with it, on purpose. A runner that runs
+while the switch is off stores rows above entry level, `cron-ats` (on its 252
+boards) and the orphan sweep of `cron-freshness` retire them for their level,
+and the next run brings them back: the rows flap every day (1,871 rows on one
+`cron-ats` shard in the local check of 2026-10).
 
 The Jobs page and onboarding follow the data, not the switch: they offer the
 experience levels that have live jobs (`GET /jobs/levels`, see "Experience
@@ -2143,6 +2204,17 @@ Unfinished or deliberately not done, as of 2026-10-26:
   there goes unseen. A site that asks for more than 10 s is paced at 10 s unless
   its adapter passes the longer interval as `rate_limit`, as Jibe does for a
   delay of up to a minute.
+- **Places.** In the listing-only crawl of 2026-12-08 (251,676 US and Canadian
+  postings from the 893 boards that answered), 172 Canadian and 4,251 US
+  postings named a place the parser gave no province or state, down from 3,105
+  and 18,060 before `city_regions.json`. Most of the rest are a hospital
+  system's building names and towns two states share. A posting open in both
+  countries is filed under Canada with the city and state of its first
+  location, which is a US one on 128 of them, and "CA - Edmonton" still reads
+  the code as California.
+- **Workday from GitHub's addresses** has not been tried since the bot check
+  was met on 2026-12-08 (see "Workday's bot check"). The first `Ingest` runs
+  say whether two tenants at once passes there: read `boards_blocked`.
 - **Fields nothing fills:** `remote_scope`, `salary_is_estimated`, `expires_at`
   and `scraped_jobs.consecutive_failures`. `ATSJob` has no field for them, so
   Job Bank's "advertised until" and USAJOBS' close dates are lost.
