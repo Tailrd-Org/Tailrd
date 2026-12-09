@@ -241,3 +241,33 @@ def test_the_student_catalogue_is_the_registry_cron_ats_crawled_before_v2():
     assert keys == catalogue
     assert {platform for platform, _slug, _name in boards} <= company_registry.SUPPORTED_PLATFORMS
     assert keys < {f"{platform}:{slug}" for platform, slug, _name in company_registry.load_companies()}
+
+
+def test_a_board_that_moved_is_followed_and_one_that_is_gone_or_barred_is_off():
+    """Each checked against its own API on 2026-12-08. Anyscale and Iterable
+    moved to Ashby, and Axiom's Ashby board was renamed: the catalogue follows
+    them, as it followed HubSpot. A board that answers 404 or cannot be read,
+    and one whose robots.txt bars its job search, is off with the reason, so
+    it is not asked every run, and not switched on with the boards the storage
+    budget holds."""
+    entries = {f"{entry['ats_platform']}:{entry['board_slug']}": entry
+               for entry in company_registry._load_raw()}
+    catalogue = company_registry.load_student_catalogue()
+
+    for old, new in (("lever:anyscale", "ashby:anyscale"),
+                     ("greenhouse:iterable", "ashby:iterable"),
+                     ("ashby:axiom", "ashby:axiom-co")):
+        assert old not in entries and old not in catalogue
+        assert entries[new]["enabled"] and new in catalogue
+        assert "2026-12-08" in entries[new]["notes"]
+
+    off = {"ashby:cursor": "404", "greenhouse:xai": "404",
+           "icims:careers-oregonlottery": "job search page",
+           "icims:careers-kimley-horn": "robots.txt", "icims:career-schwab": "robots.txt",
+           "icims:careers-biorad": "robots.txt", "icims:careers-ice": "robots.txt",
+           "icims:careers-sig": "robots.txt", "icims:uscareers-pepsico": "robots.txt"}
+    for key, why in off.items():
+        reason = entries[key]["disabled_reason"]
+        assert not entries[key]["enabled"], key
+        assert why in reason and "2026-12-08" in reason, key
+        assert not reason.startswith("held: storage budget"), key

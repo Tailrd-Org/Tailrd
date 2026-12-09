@@ -12,11 +12,12 @@
     {
       "company_name": "Axiom",
       "ats_platform": "ashby",
-      "board_slug": "axiom",
+      "board_slug": "axiom-co",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=axiom.co&sz=128",
       "enabled": true,
       "sector": "technology",
-      "hq_country": "US"
+      "hq_country": "US",
+      "notes": "The Ashby board moved from the slug axiom, which answers 404, to axiom-co (1 posting on jobs.ashbyhq.com/axiom-co; checked 2026-12-08)."
     },
     {
       "company_name": "Benevity",
@@ -1012,12 +1013,13 @@
     },
     {
       "company_name": "Iterable",
-      "ats_platform": "greenhouse",
+      "ats_platform": "ashby",
       "board_slug": "iterable",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=iterable.com&sz=128",
       "enabled": true,
       "sector": "technology",
-      "hq_country": "US"
+      "hq_country": "US",
+      "notes": "Moved from Greenhouse, whose board iterable answers 404, to the Ashby board iterable (19 postings on jobs.ashbyhq.com/iterable; checked 2026-12-08)."
     },
     {
       "company_name": "Jane Street",
@@ -1554,12 +1556,13 @@
     },
     {
       "company_name": "Anyscale",
-      "ats_platform": "lever",
+      "ats_platform": "ashby",
       "board_slug": "anyscale",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=anyscale.com&sz=128",
       "enabled": true,
       "sector": "technology",
-      "hq_country": "US"
+      "hq_country": "US",
+      "notes": "Moved from Lever, whose board anyscale answers 404, to the Ashby board anyscale (24 postings on jobs.ashbyhq.com/anyscale; checked 2026-12-08)."
     },
     {
       "company_name": "Fullscript",
@@ -12874,8 +12877,9 @@
       "country": "US",
       "sector": "government",
       "careers_url": "https://careers-oregonlottery.icims.com/jobs/search",
-      "enabled": true,
-      "open_postings_at_verify": 1
+      "enabled": false,
+      "open_postings_at_verify": 1,
+      "disabled_reason": "careers-oregonlottery.icims.com does not answer with an iCIMS job search page the adapter can read (checked 2026-12-08)."
     },
     {
       "company_name": "Pima County",
@@ -18056,9 +18060,10 @@
       "hq_country": "US",
       "sector": "engineering_construction",
       "careers_url": "https://careers-kimley-horn.icims.com/jobs/search",
-      "enabled": true,
+      "enabled": false,
       "notes": "open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 15 listings for this board (0 active)",
-      "open_postings_at_verify": 1400
+      "open_postings_at_verify": 1400,
+      "disabled_reason": "robots.txt on careers-kimley-horn.icims.com bars its job search to TailrdBot (checked 2026-12-08), so the board is not read."
     },
     {
       "company_name": "BNY",
@@ -21395,7 +21400,7 @@
       "sector": "finance_banking",
       "careers_url": "https://career-schwab.icims.com/jobs/search",
       "enabled": false,
-      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 34 listings for this board (0 active)",
+      "disabled_reason": "robots.txt on career-schwab.icims.com bars its job search to TailrdBot (checked 2026-12-08), so the board is not read. Before that: held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 34 listings for this board (0 active)",
       "open_postings_at_verify": 300
     },
     {
@@ -21423,7 +21428,7 @@
       "sector": "finance_banking",
       "careers_url": "https://careers-sig.icims.com/jobs/search",
       "enabled": false,
-      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 68 listings for this board (0 active)",
+      "disabled_reason": "robots.txt on careers-sig.icims.com bars its job search to TailrdBot (checked 2026-12-08), so the board is not read. Before that: held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 68 listings for this board (0 active)",
       "open_postings_at_verify": 300
     },
     {
@@ -21458,7 +21463,7 @@
       "sector": "technology",
       "careers_url": "https://boards.greenhouse.io/xai",
       "enabled": false,
-      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; SimplifyJobs intern/new-grad lists show 14 listings for this board (4 active)",
+      "disabled_reason": "The Greenhouse board xai answers 404 (checked 2026-12-08), and its new home is not known. Before that: held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; SimplifyJobs intern/new-grad lists show 14 listings for this board (4 active)",
       "open_postings_at_verify": 298
     },
     {
@@ -21981,7 +21986,7 @@
       "sector": "finance_banking",
       "careers_url": "https://careers-ice.icims.com/jobs/search",
       "enabled": false,
-      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 7 listings for this board (0 active)",
+      "disabled_reason": "robots.txt on careers-ice.icims.com bars its job search to TailrdBot (checked 2026-12-08), so the board is not read. Before that: held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 7 listings for this board (0 active)",
       "open_postings_at_verify": 250
     },
     {
@@ -22023,7 +22028,7 @@
       "sector": "retail_consumer",
       "careers_url": "https://uscareers-pepsico.icims.com/jobs/search",
       "enabled": false,
-      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 3 listings for this board (0 active)",
+      "disabled_reason": "robots.txt on uscareers-pepsico.icims.com bars its job search to TailrdBot (checked 2026-12-08), so the board is not read. Before that: held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 3 listings for this board (0 active)",
       "open_postings_at_verify": 250
     },
     {
@@ -24643,7 +24648,7 @@
       "sector": "technology",
       "careers_url": "https://jobs.ashbyhq.com/cursor",
       "enabled": false,
-      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; SimplifyJobs intern/new-grad lists show 1 listings for this board (1 active)",
+      "disabled_reason": "The Ashby board cursor answers 404 (checked 2026-12-08), and its new home is not known. Before that: held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; SimplifyJobs intern/new-grad lists show 1 listings for this board (1 active)",
       "open_postings_at_verify": 126
     },
     {
@@ -25219,7 +25224,7 @@
       "sector": "pharma_biotech",
       "careers_url": "https://careers-biorad.icims.com/jobs/search",
       "enabled": false,
-      "disabled_reason": "held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 11 listings for this board (0 active)",
+      "disabled_reason": "robots.txt on careers-biorad.icims.com bars its job search to TailrdBot (checked 2026-12-08), so the board is not read. Before that: held: storage budget (Neon free plan 512 MB); verified live 2026-10-25T05:54Z; open_postings is an estimate (pages x results per page); SimplifyJobs intern/new-grad lists show 11 listings for this board (0 active)",
       "open_postings_at_verify": 100
     },
     {
