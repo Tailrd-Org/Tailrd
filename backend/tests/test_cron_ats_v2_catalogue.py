@@ -261,7 +261,9 @@ def test_a_board_that_moved_is_followed_and_one_that_is_gone_or_barred_is_off():
                      # employer had moved its postings to another platform.
                      ("ashby:mercury", "greenhouse:mercury"),
                      ("greenhouse:thinkific", "ashby:thinkific"),
-                     ("greenhouse:webflow", "ashby:webflow")):
+                     ("greenhouse:webflow", "ashby:webflow"),
+                     ("lever:shieldai", "ashby:shield"),
+                     ("lever:textnow", "greenhouse:textnowinc")):
         assert old not in entries and old not in catalogue
         assert entries[new]["enabled"] and new in catalogue
         assert "2026-12-08" in entries[new]["notes"]

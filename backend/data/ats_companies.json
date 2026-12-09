@@ -1624,12 +1624,13 @@
     },
     {
       "company_name": "Shield AI",
-      "ats_platform": "lever",
-      "board_slug": "shieldai",
+      "ats_platform": "ashby",
+      "board_slug": "shield",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=shieldai.com&sz=128",
       "enabled": true,
       "sector": "technology",
-      "hq_country": "US"
+      "hq_country": "US",
+      "notes": "Moved from Lever, whose board shieldai still answers but lists nothing, to the Ashby board shield (706 postings on jobs.ashbyhq.com/shield, 588 of them in the US or Canada; checked 2026-12-08)."
     },
     {
       "company_name": "Spotify",
@@ -1642,12 +1643,13 @@
     },
     {
       "company_name": "TextNow",
-      "ats_platform": "lever",
-      "board_slug": "textnow",
+      "ats_platform": "greenhouse",
+      "board_slug": "textnowinc",
       "company_logo_url": "https://www.google.com/s2/favicons?domain=textnow.com&sz=128",
       "enabled": true,
       "sector": "technology",
-      "hq_country": "CA"
+      "hq_country": "CA",
+      "notes": "Moved from Lever, whose board textnow still answers but lists nothing, to the Greenhouse board textnowinc (30 postings on job-boards.greenhouse.io/textnowinc; checked 2026-12-08)."
     },
     {
       "company_name": "Veeva Systems",

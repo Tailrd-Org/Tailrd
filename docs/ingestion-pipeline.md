@@ -279,8 +279,8 @@ its `workday_url_template`) or on a platform whose adapter is enabled.
 `cron-ats` crawls all of them only once `CRON_ATS_V2_CATALOGUE` is on. Until
 then it crawls the boards of `backend/data/student_catalogue_boards.json`
 (`load_companies(student_catalogue=True)`): a frozen list of the 252
-`platform:slug` keys it crawled before v2 (Greenhouse 127, Ashby 63, Workday 33,
-Lever 16, SmartRecruiters 13, now that seven of them have followed their
+`platform:slug` keys it crawled before v2 (Greenhouse 128, Ashby 64, Workday 33,
+Lever 14, SmartRecruiters 13, now that nine of them have followed their
 employer to a new board), where the registry holds 994 enabled boards on
 those platforms. A board added to the registry, or re-pointed to a new slug, is
 therefore crawled by the runner and not by `cron-ats` until the switch is on,

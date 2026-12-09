@@ -1,5 +1,5 @@
 {
-  "_note": "The boards cron-ats crawled before scraper v2: every board origin/main's registry enabled at f9d4738a (2026-10-26), as \"ats_platform:board_slug\". While CRON_ATS_V2_CATALOGUE is off, cron-ats crawls only these, for entry-level postings, as it did then (company_registry.load_companies(student_catalogue=True)). The boards scraper v2 added, and every level, wait for the switch: on Neon's free plan their volume passes the transfer cap and the 400 MB insert stop. Seven keys follow a move: HubSpot's Greenhouse board is greenhouse:hubspotjobs, because the old slug hubspot answers 404 (checked 2026-10-26); Anyscale (once lever:anyscale) and Iterable (once greenhouse:iterable) are on Ashby, and Axiom's Ashby board is axiom-co, the old boards answering 404; and Mercury (once ashby:mercury) is on Greenhouse, Thinkific and Webflow (once on Greenhouse) on Ashby, the old boards still answering with an empty list (all checked 2026-12-08).",
+  "_note": "The boards cron-ats crawled before scraper v2: every board origin/main's registry enabled at f9d4738a (2026-10-26), as \"ats_platform:board_slug\". While CRON_ATS_V2_CATALOGUE is off, cron-ats crawls only these, for entry-level postings, as it did then (company_registry.load_companies(student_catalogue=True)). The boards scraper v2 added, and every level, wait for the switch: on Neon's free plan their volume passes the transfer cap and the 400 MB insert stop. Nine keys follow a move: HubSpot's Greenhouse board is greenhouse:hubspotjobs, because the old slug hubspot answers 404 (checked 2026-10-26); Anyscale (once lever:anyscale) and Iterable (once greenhouse:iterable) are on Ashby, and Axiom's Ashby board is axiom-co, the old boards answering 404; and Mercury (once ashby:mercury) is on Greenhouse, Thinkific and Webflow (once on Greenhouse) on Ashby, Shield AI (once lever:shieldai) on Ashby as shield and TextNow (once lever:textnow) on Greenhouse as textnowinc, the old boards still answering with an empty list (all checked 2026-12-08).",
   "boards": [
     "ashby:1password",
     "ashby:amplitude",
@@ -51,6 +51,7 @@
     "ashby:runway",
     "ashby:sanity",
     "ashby:sentry",
+    "ashby:shield",
     "ashby:snowflake",
     "ashby:stytch",
     "ashby:thinkific",
@@ -179,6 +180,7 @@
     "greenhouse:stripe",
     "greenhouse:sweetgreen",
     "greenhouse:tenstorrent",
+    "greenhouse:textnowinc",
     "greenhouse:toast",
     "greenhouse:twilio",
     "greenhouse:twitch",
@@ -201,9 +203,7 @@
     "lever:neon",
     "lever:palantir",
     "lever:pointclickcare",
-    "lever:shieldai",
     "lever:spotify",
-    "lever:textnow",
     "lever:veeva",
     "lever:wattpad",
     "lever:zoox",
