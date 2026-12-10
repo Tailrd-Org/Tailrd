@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import JobDetailView from "../components/JobDetailView";
-import { splitLead } from "../components/job-detail/DescriptionSection";
-import { rowIcon } from "../components/job-detail/icons";
 import type { ReactElement } from "react";
 import { ApplyTrackingProvider } from "../context/ApplyTracking";
 
@@ -35,6 +33,17 @@ const STRUCT = {
   experience_years: "3-5",
   education: "",
 };
+
+/** The structure call answers with these sections; fetch-details with the job's own text. */
+function answerStructure(sections: unknown[]) {
+  apiPost.mockImplementation((url: string) => {
+    if (url.endsWith("/structure-description")) return Promise.resolve({ data: { sections } });
+    if (url.endsWith("/fetch-details")) return Promise.resolve({ data: { description: mockJob.description } });
+    return Promise.resolve({ data: {} });
+  });
+}
+
+const texts = (nodes: Iterable<Element>) => Array.from(nodes, (node) => node.textContent?.trim());
 
 const mockJob = {
   id: 1,
@@ -193,88 +202,88 @@ describe("JobDetailView", () => {
     expect(pills).toEqual(["Internship", "Engineering", "$150k-$200k"]);
   });
 
-  it("labelled lines and Required / Preferred subsections become rows", async () => {
-    apiPost.mockImplementation((url: string) => {
-      if (url.endsWith("/structure-description")) {
-        return Promise.resolve({
-          data: {
-            sections: [
-              {
-                title: "What you'll work on",
-                icon: "clipboard-list",
-                items: [
-                  "Authentication & cloud data sync: Build and secure user accounts and meal logs.",
-                  "AI vision & API pipelines: Keep the food recognition pipeline reliable.",
-                  "Ship features every week",
-                ],
-              },
-              STRUCT.sections[1],
-            ],
-          },
-        });
-      }
-      if (url.endsWith("/fetch-details")) return Promise.resolve({ data: { description: mockJob.description } });
-      return Promise.resolve({ data: {} });
-    });
+  // The description column reads as it did before the redesign (spec 2026-12-09): one
+  // Overview card, each section an icon and a heading over plain bullets, a labelled line
+  // kept whole, and no label and value rows.
+  it("every section sits in one Overview card: its icon, its heading, its lines as bullets", async () => {
+    answerStructure([
+      {
+        title: "What you'll work on",
+        icon: "clipboard-list",
+        items: [
+          "Authentication & cloud data sync: Build and secure user accounts and meal logs.",
+          "AI vision & API pipelines: Keep the food recognition pipeline reliable.",
+          "Ship features every week",
+        ],
+      },
+      STRUCT.sections[1],
+    ]);
     const { container } = renderWithProviders(<JobDetailView job={mockJob} />);
-    await screen.findByText("Authentication & cloud data sync");
-    const rowTitles = Array.from(container.querySelectorAll(".jd-row-title")).map((el) => el.textContent);
-    expect(rowTitles).toEqual(["Authentication & cloud data sync", "AI vision & API pipelines", "Required", "Preferred"]);
-    expect(screen.getByText("Build and secure user accounts and meal logs.")).toBeInTheDocument();
-    // The unlabelled line stays a list item in its own block.
-    expect(container.querySelector(".jd-row-plain")?.textContent).toBe("Ship features every week");
+    await screen.findByText("Ship features every week");
+
+    const cards = container.querySelectorAll(".jd-main > .jd-card");
+    expect(cards).toHaveLength(1);
+    expect(cards[0].querySelector(".detail-section-title")?.textContent).toBe("Overview");
+
+    const headings = container.querySelectorAll(".desc-section-title");
+    expect(texts(headings)).toEqual(["What you'll work on", "Qualifications"]);
+    expect(Array.from(headings).every((heading) => heading.querySelector("svg"))).toBe(true);
+
+    const [work, qualifications] = Array.from(container.querySelectorAll(".desc-section"));
+    expect(texts(work.querySelectorAll(":scope > .desc-section-list > li"))).toEqual([
+      "Authentication & cloud data sync: Build and secure user accounts and meal logs.",
+      "AI vision & API pipelines: Keep the food recognition pipeline reliable.",
+      "Ship features every week",
+    ]);
+    expect(texts(container.querySelectorAll(".desc-subsection-title"))).toEqual(["Required", "Preferred"]);
+    // Qualifications holds only subsections: no empty list above them.
+    expect(qualifications.querySelector(":scope > .desc-section-list")).toBeNull();
+    expect(container.querySelector(".jd-row, .jd-checklist, .jd-prose")).toBeNull();
   });
 
-  it("an overview section reads as paragraphs", async () => {
-    apiPost.mockImplementation((url: string) => {
-      if (url.endsWith("/structure-description")) {
-        return Promise.resolve({
-          data: { sections: [{ title: "Overview", icon: "info-circle", items: ["We are an early AI startup."] }, STRUCT.sections[0]] },
-        });
-      }
-      if (url.endsWith("/fetch-details")) return Promise.resolve({ data: { description: mockJob.description } });
-      return Promise.resolve({ data: {} });
-    });
+  // A posting that opens with intro lines parses into an "Overview" section first. Right
+  // under the card's own Overview title it is bullets with no second Overview heading.
+  it("an Overview section first in the card is bullets with no second Overview heading", async () => {
+    answerStructure([{ title: "Overview", icon: "info-circle", items: ["We are an early AI startup."] }, STRUCT.sections[0]]);
     const { container } = renderWithProviders(<JobDetailView job={mockJob} />);
     await screen.findByText("We are an early AI startup.");
-    expect(container.querySelector(".jd-prose p")?.textContent).toBe("We are an early AI startup.");
-    expect(container.querySelector(".jd-checklist")?.textContent).toBe("Build planning models");
+    expect(texts(container.querySelectorAll(".desc-section-list li"))).toEqual([
+      "We are an early AI startup.",
+      "Build planning models",
+    ]);
+    expect(texts(container.querySelectorAll(".desc-section-title"))).toEqual(["Responsibilities"]);
+    expect(screen.getAllByText("Overview")).toHaveLength(1);
   });
-});
 
-describe("splitLead", () => {
-  it("splits a short label from its text", () => {
-    expect(splitLead("Education: Pursuing a degree in Computer Science")).toEqual({
-      lead: "Education",
-      rest: "Pursuing a degree in Computer Science",
+  it("an Overview section further down keeps its heading", async () => {
+    answerStructure([STRUCT.sections[0], { title: "Overview", icon: "info-circle", items: ["We are an early AI startup."] }]);
+    const { container } = renderWithProviders(<JobDetailView job={mockJob} />);
+    await screen.findByText("We are an early AI startup.");
+    expect(texts(container.querySelectorAll(".desc-section-title"))).toEqual(["Responsibilities", "Overview"]);
+  });
+
+  it("an untitled section is headed Details and empty sections show nothing", async () => {
+    answerStructure([
+      { title: "", icon: "list", items: ["Line one"] },
+      { title: "Benefits", icon: "gift", items: [] },
+      { title: "Perks", icon: "gift", subsections: [{ title: "", items: [] }] },
+    ]);
+    const { container } = renderWithProviders(<JobDetailView job={mockJob} />);
+    await screen.findByText("Line one");
+    expect(texts(container.querySelectorAll(".desc-section-title"))).toEqual(["Details"]);
+    expect(screen.queryByText("Benefits")).toBeNull();
+    expect(screen.queryByText("Perks")).toBeNull();
+  });
+
+  it("while the details load, the spinner sits in the Overview card", async () => {
+    apiPost.mockImplementation((url: string) => {
+      if (url.endsWith("/fetch-details")) return new Promise(() => {});
+      return Promise.resolve({ data: {} });
     });
-  });
-
-  it("leaves sentences, links and times alone", () => {
-    expect(splitLead("We want someone who loves building things for people all over the world: apply")).toBeNull();
-    expect(splitLead("Apply at https://example.com/jobs")).toBeNull();
-    expect(splitLead("Hours are 9:00 to 5:00")).toBeNull();
-    expect(splitLead("You will do this. And that: more")).toBeNull();
-    expect(splitLead("Python 3 and Go")).toBeNull();
-  });
-});
-
-describe("rowIcon", () => {
-  it("gives a row the icon of the word it leads with", () => {
-    expect(
-      [
-        "Authentication & cloud data sync",
-        "AI vision & API pipelines",
-        "Subscription & payment infrastructure",
-        "Database architecture & security",
-        "Education",
-        "Hands-on experience",
-        "Technical foundation",
-        "Mindset",
-        "Required",
-        "Preferred",
-        "Something else entirely",
-      ].map(rowIcon),
-    ).toEqual(["lock", "eye", "card", "database", "gradCap", "cube", "code", "bulb", "checkBadge", "star", "sparkle"]);
+    const { container } = renderWithProviders(<JobDetailView job={{ ...mockJob, id: 9, description: "" }} />);
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith("/jobs/9/fetch-details"));
+    const card = container.querySelector(".jd-main > .jd-card");
+    expect(card?.querySelector(".detail-section-title")?.textContent).toBe("Overview");
+    expect(card?.textContent).toContain("Loading job details...");
   });
 });

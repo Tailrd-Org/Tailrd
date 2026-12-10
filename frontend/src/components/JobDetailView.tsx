@@ -98,6 +98,18 @@ function payLabel(salary: string | null | undefined): string {
   return text && !text.startsWith("{") ? text : "";
 }
 
+/** The description card's title. */
+const OVERVIEW = "Overview";
+
+/**
+ * Whether a section is titled like the card it sits in. A posting that opens with intro lines
+ * parses into an "Overview" section first, which right under the card's own Overview title
+ * would read as the same heading twice.
+ */
+function repeatsCardTitle(section: DescriptionSectionData): boolean {
+  return typeof section.title === "string" && section.title.trim().toLowerCase() === OVERVIEW.toLowerCase();
+}
+
 interface Fact {
   key: string;
   icon: DuoName;
@@ -543,39 +555,49 @@ export default function JobDetailView({ job, onClose, onListingStatusChange, onF
 
       <div className="jd-body">
         <div className="jd-main job-detail-main">
-          {fetchingDetails ? (
-            <section className="jd-card description-loading" aria-busy="true">
-              <span className="spinner" aria-hidden="true" />
-              <span>Loading job details...</span>
-            </section>
-          ) : sections.length > 0 ? (
-            sections.map((section, i) => <DescriptionSection key={`${section.title}-${i}`} section={section} />)
-          ) : description ? (
-            <SectionCard icon="info" title="Overview">
+          {/* The posting as it read before the redesign: one Overview card, each section a
+              heading over plain bullets (spec 2026-12-09-job-detail-description-as-before). */}
+          <SectionCard icon="info" title={OVERVIEW}>
+            {fetchingDetails ? (
+              <div className="description-loading" role="status">
+                <span className="spinner" aria-hidden="true" />
+                <span>Loading job details...</span>
+              </div>
+            ) : sections.length > 0 ? (
+              <div className="structured-description">
+                {sections.map((section, i) => (
+                  <DescriptionSection
+                    key={`${section.title}-${i}`}
+                    section={section}
+                    heading={i > 0 || !repeatsCardTitle(section)}
+                  />
+                ))}
+              </div>
+            ) : description ? (
               <div className="description-content" dangerouslySetInnerHTML={{ __html: description.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/<[^>]+>/g, '\n').replace(/\n{3,}/g, '\n\n') }} />
-            </SectionCard>
-          ) : (
-            <section className="jd-card description-empty">
-              <DuoIcon name="document" size={36} className="description-empty-icon" />
-              <p className="description-empty-title">No description available</p>
-              <p className="description-empty-subtitle">
-                {closed
-                  ? "This posting has closed, so its full text is no longer available."
-                  : "We couldn't pull this posting's text automatically. The original post has the full details."}
-              </p>
-              {!closed && (
-                <a
-                  href={applyUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="jd-btn jd-btn-secondary"
-                  onClick={onApplyClick}
-                >
-                  {viewOriginalLabel}
-                </a>
-              )}
-            </section>
-          )}
+            ) : (
+              <div className="description-empty">
+                <DuoIcon name="document" size={36} className="description-empty-icon" />
+                <p className="description-empty-title">No description available</p>
+                <p className="description-empty-subtitle">
+                  {closed
+                    ? "This posting has closed, so its full text is no longer available."
+                    : "We couldn't pull this posting's text automatically. The original post has the full details."}
+                </p>
+                {!closed && (
+                  <a
+                    href={applyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="jd-btn jd-btn-secondary"
+                    onClick={onApplyClick}
+                  >
+                    {viewOriginalLabel}
+                  </a>
+                )}
+              </div>
+            )}
+          </SectionCard>
         </div>
 
         <FitPanel job={job} breakdown={breakdown} loading={loading} error={error} />

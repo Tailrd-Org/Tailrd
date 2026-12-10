@@ -34,12 +34,6 @@ const DUO = {
       <circle cx="12" cy="12" r="2.5" fill="#FFFFFF" />
     </>
   ),
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="9" fill="#BFDBFE" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
   info: (
     <>
       <circle cx="12" cy="12" r="9" fill="#C7CDFE" />
@@ -60,56 +54,10 @@ const DUO = {
       <path d="M16.5 11l2 2 3.5-4" />
     </>
   ),
-  lock: (
-    <>
-      <rect x="5" y="11" width="14" height="9" rx="2.5" fill="#C7CDFE" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-      <path d="M12 14.5v2" />
-    </>
-  ),
-  eye: (
-    <>
-      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
-      <circle cx="12" cy="12" r="3.2" fill="#FBC5D6" />
-    </>
-  ),
-  card: (
-    <>
-      <rect x="3" y="5" width="18" height="14" rx="2.5" fill="#FFD9A8" />
-      <path d="M3 10h18" />
-      <path d="M7 15h3" />
-    </>
-  ),
-  database: (
-    <>
-      <path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" />
-      <ellipse cx="12" cy="6" rx="7" ry="3" fill="#A7E3D8" />
-    </>
-  ),
-  gradCap: (
-    <>
-      <path d="M6 11.5V16c0 1.2 2.7 2.5 6 2.5s6-1.3 6-2.5v-4.5" />
-      <path d="M2 9l10-5 10 5-10 5-10-5z" fill="#BFDBFE" />
-      <path d="M22 9v5" />
-    </>
-  ),
-  cube: (
-    <>
-      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-      <path d="M12 3l8 4.5-8 4.5-8-4.5L12 3z" fill="#FFD9A8" />
-      <path d="M12 12v9" />
-    </>
-  ),
   code: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2.5" fill="#A7E3D8" />
       <path d="M9.5 9.5L7 12l2.5 2.5M14.5 9.5L17 12l-2.5 2.5" />
-    </>
-  ),
-  bulb: (
-    <>
-      <path d="M8.5 14.5a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2V17h-5v-.5c0-.8-.4-1.5-1-2z" fill="#DDC8FF" />
-      <path d="M9.5 20.5h5" />
     </>
   ),
   star: (
@@ -126,29 +74,10 @@ const DUO = {
       <path d="M12 8S10.5 3.5 8 4.2C6 4.8 7 8 12 8zM12 8s1.5-4.5 4-3.8c2 .6 1 3.8-4 3.8z" />
     </>
   ),
-  people: (
-    <>
-      <circle cx="9" cy="8.5" r="3" fill="#DDC8FF" />
-      <path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5" />
-      <path d="M15.5 5.6a3 3 0 0 1 0 5.8M17 14.3c2 .6 3.5 2.3 3.5 4.7" />
-    </>
-  ),
   list: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2.5" fill="#BFDBFE" />
       <path d="M8 9h8M8 12.5h8M8 16h5" />
-    </>
-  ),
-  checkBadge: (
-    <>
-      <circle cx="12" cy="12" r="9" fill="#C7CDFE" />
-      <path d="M8 12.5l2.8 2.8L16 9.5" />
-    </>
-  ),
-  sparkle: (
-    <>
-      <path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9L11 4z" fill="#C7CDFE" />
-      <path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z" />
     </>
   ),
   document: (
@@ -283,36 +212,4 @@ const SECTION_ICONS: Record<string, DuoName> = {
 
 export function sectionIcon(key: string | undefined): DuoName {
   return (key && SECTION_ICONS[key]) || "layers";
-}
-
-/**
- * An icon for a labelled row ("Education", "Required", "Authentication & cloud sync"),
- * picked from the words in its label. A label leads with what it is about, so the rule
- * that matches earliest in it wins ("Database architecture & security" is a database);
- * a tie goes to the rule listed first.
- */
-const ROW_ICON_RULES: ReadonlyArray<[RegExp, DuoName]> = [
-  [/\b(prefer|nice to have|bonus|plus)/i, "star"],
-  [/\b(required|requirement|must|minimum|basic)/i, "checkBadge"],
-  [/\b(educat|degree|school|universit|college|gpa|graduat|student|certif)/i, "gradCap"],
-  [/\b(secur|auth|privacy|complian|permission)/i, "lock"],
-  [/\b(data|database|sql|storage|warehouse|analytic)/i, "database"],
-  [/\b(ai|ml|llm)\b|\b(machine learning|vision|model)/i, "eye"],
-  [/\b(pay|salary|compensat|billing|payment|subscription|equity)/i, "card"],
-  [/\b(benefit|perk|health|insurance|vacation|pto|leave)/i, "gift"],
-  [/\b(team|collaborat|people|mentor|leadership|communicat)/i, "people"],
-  [/\b(mindset|attitude|curio|passion|culture|values|personal|soft skill)/i, "bulb"],
-  [/\b(experience|background|track record|portfolio|project)/i, "cube"],
-  [/\b(technical|skill|stack|language|programming|cod|software|engineer|tool|framework|api|infrastructure|cloud)/i, "code"],
-  [/\b(location|office|remote|hybrid|on-?site|travel|relocat)/i, "pin"],
-  [/\b(schedule|hours|time|shift|availability)/i, "clock"],
-];
-
-export function rowIcon(label: string): DuoName {
-  let best: { at: number; icon: DuoName } | null = null;
-  for (const [pattern, icon] of ROW_ICON_RULES) {
-    const match = pattern.exec(label);
-    if (match && (best === null || match.index < best.at)) best = { at: match.index, icon };
-  }
-  return best?.icon ?? "sparkle";
 }
