@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import JobDetailView from "../components/JobDetailView";
+import { splitLead } from "../components/job-detail/DescriptionSection";
+import { rowIcon } from "../components/job-detail/icons";
 import type { ReactElement } from "react";
 import { ApplyTrackingProvider } from "../context/ApplyTracking";
 
@@ -124,7 +126,7 @@ describe("JobDetailView", () => {
     expect(screen.queryByText(/gemini|ollama/i)).toBeNull();
   });
 
-  it("shows a View Original Post CTA when no description could be fetched", async () => {
+  it("shows a View original post CTA when no description could be fetched", async () => {
     apiPost.mockImplementation((url: string) => {
       if (url.endsWith("/fetch-details")) return Promise.resolve({ data: { description: "" } });
       return Promise.resolve({ data: { sections: [], skills: [] } });
@@ -135,7 +137,7 @@ describe("JobDetailView", () => {
       expect(screen.getByText("No description available")).toBeInTheDocument();
     });
     // Header action + the empty-state CTA both link out.
-    expect(screen.getAllByText("View Original Post").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("View original post").length).toBeGreaterThanOrEqual(2);
   });
 
   it("uses the locations_json display when present", () => {
@@ -151,5 +153,128 @@ describe("JobDetailView", () => {
     };
     renderWithProviders(<JobDetailView job={multiJob} />);
     expect(screen.getByText(/Ottawa, ON, Canada · \+2 more/)).toBeInTheDocument();
+  });
+
+  it("Back to jobs and the close button both close the panel", () => {
+    const onClose = vi.fn();
+    renderWithProviders(<JobDetailView job={mockJob} onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "Back to jobs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close detail panel" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("names the country after a place that doesn't already", () => {
+    const { container, unmount } = renderWithProviders(<JobDetailView job={{ ...mockJob, country: "US" }} />);
+    const location = () => container.querySelector(".jd-fact .jd-fact-value")?.textContent;
+    expect(location()).toBe("San Francisco, CA, USA");
+    unmount();
+    const toronto = { ...mockJob, id: 7, location: "Toronto, ON, Canada", country: "CA" };
+    const second = renderWithProviders(<JobDetailView job={toronto} />);
+    expect(second.container.querySelector(".jd-fact .jd-fact-value")?.textContent).toBe("Toronto, ON, Canada");
+  });
+
+  it("shows the key facts and the level, family and pay pills", () => {
+    const { container } = renderWithProviders(
+      <JobDetailView
+        job={{ ...mockJob, work_type: "onsite", experience_level: "internship", career_family: null, role_category: "Engineering" }}
+      />,
+    );
+    const facts = Array.from(container.querySelectorAll(".jd-fact")).map((el) => [
+      el.querySelector(".jd-fact-label")?.textContent?.trim(),
+      el.querySelector(".jd-fact-value")?.textContent,
+    ]);
+    expect(facts).toEqual([
+      ["Location", "San Francisco, CA"],
+      ["Work mode", "On-site"],
+      ["Level", "Internship"],
+      ["Pay", "$150k-$200k"],
+    ]);
+    const pills = Array.from(container.querySelectorAll(".jd-pill")).map((el) => el.textContent);
+    expect(pills).toEqual(["Internship", "Engineering", "$150k-$200k"]);
+  });
+
+  it("labelled lines and Required / Preferred subsections become rows", async () => {
+    apiPost.mockImplementation((url: string) => {
+      if (url.endsWith("/structure-description")) {
+        return Promise.resolve({
+          data: {
+            sections: [
+              {
+                title: "What you'll work on",
+                icon: "clipboard-list",
+                items: [
+                  "Authentication & cloud data sync: Build and secure user accounts and meal logs.",
+                  "AI vision & API pipelines: Keep the food recognition pipeline reliable.",
+                  "Ship features every week",
+                ],
+              },
+              STRUCT.sections[1],
+            ],
+          },
+        });
+      }
+      if (url.endsWith("/fetch-details")) return Promise.resolve({ data: { description: mockJob.description } });
+      return Promise.resolve({ data: {} });
+    });
+    const { container } = renderWithProviders(<JobDetailView job={mockJob} />);
+    await screen.findByText("Authentication & cloud data sync");
+    const rowTitles = Array.from(container.querySelectorAll(".jd-row-title")).map((el) => el.textContent);
+    expect(rowTitles).toEqual(["Authentication & cloud data sync", "AI vision & API pipelines", "Required", "Preferred"]);
+    expect(screen.getByText("Build and secure user accounts and meal logs.")).toBeInTheDocument();
+    // The unlabelled line stays a list item in its own block.
+    expect(container.querySelector(".jd-row-plain")?.textContent).toBe("Ship features every week");
+  });
+
+  it("an overview section reads as paragraphs", async () => {
+    apiPost.mockImplementation((url: string) => {
+      if (url.endsWith("/structure-description")) {
+        return Promise.resolve({
+          data: { sections: [{ title: "Overview", icon: "info-circle", items: ["We are an early AI startup."] }, STRUCT.sections[0]] },
+        });
+      }
+      if (url.endsWith("/fetch-details")) return Promise.resolve({ data: { description: mockJob.description } });
+      return Promise.resolve({ data: {} });
+    });
+    const { container } = renderWithProviders(<JobDetailView job={mockJob} />);
+    await screen.findByText("We are an early AI startup.");
+    expect(container.querySelector(".jd-prose p")?.textContent).toBe("We are an early AI startup.");
+    expect(container.querySelector(".jd-checklist")?.textContent).toBe("Build planning models");
+  });
+});
+
+describe("splitLead", () => {
+  it("splits a short label from its text", () => {
+    expect(splitLead("Education: Pursuing a degree in Computer Science")).toEqual({
+      lead: "Education",
+      rest: "Pursuing a degree in Computer Science",
+    });
+  });
+
+  it("leaves sentences, links and times alone", () => {
+    expect(splitLead("We want someone who loves building things for people all over the world: apply")).toBeNull();
+    expect(splitLead("Apply at https://example.com/jobs")).toBeNull();
+    expect(splitLead("Hours are 9:00 to 5:00")).toBeNull();
+    expect(splitLead("You will do this. And that: more")).toBeNull();
+    expect(splitLead("Python 3 and Go")).toBeNull();
+  });
+});
+
+describe("rowIcon", () => {
+  it("gives a row the icon of the word it leads with", () => {
+    expect(
+      [
+        "Authentication & cloud data sync",
+        "AI vision & API pipelines",
+        "Subscription & payment infrastructure",
+        "Database architecture & security",
+        "Education",
+        "Hands-on experience",
+        "Technical foundation",
+        "Mindset",
+        "Required",
+        "Preferred",
+        "Something else entirely",
+      ].map(rowIcon),
+    ).toEqual(["lock", "eye", "card", "database", "gradCap", "cube", "code", "bulb", "checkBadge", "star", "sparkle"]);
   });
 });
