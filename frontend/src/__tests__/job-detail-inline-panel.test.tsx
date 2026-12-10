@@ -86,22 +86,23 @@ describe("Job Detail Inline Panel - Unit Tests (Task 6.7)", () => {
   });
 
   /**
-   * Test: Split layout applies ~40%/60% width classes
-   * Validates: Requirement 5.1
+   * Test: The open detail takes the whole content area and the list hides
+   * Validates: Requirement 5.1, as revised when the 40%/60% split became the
+   * full-page detail view (de05ed7c)
    *
    * Since jsdom doesn't compute CSS, we verify the CSS file contains the correct rules.
    */
-  it("split layout CSS defines ~40%/60% width rules (Req 5.1)", () => {
+  it("open detail CSS hides the list and gives the panel the full width (Req 5.1, full-page revision)", () => {
     const cssPath = path.resolve(__dirname, "../index.css");
     const cssContent = fs.readFileSync(cssPath, "utf-8");
+    const rule = (selector: string) => {
+      const start = cssContent.indexOf(`${selector} {`);
+      expect(start).toBeGreaterThanOrEqual(0);
+      return cssContent.slice(start, cssContent.indexOf("}", start));
+    };
 
-    // Verify the 40% width rule for jobs-feed when has-detail is active
-    expect(cssContent).toContain(".jobs-content-area.has-detail .jobs-feed");
-    expect(cssContent).toMatch(/width:\s*40%/);
-
-    // Verify the 60% width rule for job-detail-inline
-    expect(cssContent).toContain(".job-detail-inline");
-    expect(cssContent).toMatch(/width:\s*60%/);
+    expect(rule(".jobs-content-area.has-detail .jobs-feed")).toMatch(/display:\s*none/);
+    expect(rule(".job-detail-inline")).toMatch(/width:\s*100%/);
   });
 
   /**

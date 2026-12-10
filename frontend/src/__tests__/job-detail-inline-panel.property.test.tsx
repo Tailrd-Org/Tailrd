@@ -359,21 +359,21 @@ describe("Feature: job-detail-inline-panel, Property 2: Detail panel content com
         expect(companyEl).not.toBeNull();
         expect(companyEl!.textContent).toBe(job.company);
 
-        // Location tag should be present (rendered via displayLocation, which
+        // Location fact should be present (rendered via displayLocation, which
         // falls back to the first raw ";"-segment for rows without
         // locations_json)
-        const tags = container.querySelectorAll(".detail-tag");
+        const tags = container.querySelectorAll(".jd-fact");
         const tagTexts = Array.from(tags).map((t) => t.textContent || "");
         const expectedLocation =
           displayLocation(job as { location?: string | null }) || job.location;
         const hasLocation = tagTexts.some((t) => t.includes(expectedLocation));
         expect(hasLocation).toBe(true);
 
-        // Work type badge should be present
+        // Work mode fact should be present
         const expectedWorkType =
           job.work_type === "remote" ? "Remote" :
           job.work_type === "hybrid" ? "Hybrid" :
-          job.work_type === "onsite" ? "On Site" : job.work_type;
+          job.work_type === "onsite" ? "On-site" : job.work_type;
         const hasWorkType = tagTexts.some((t) => t.includes(expectedWorkType));
         expect(hasWorkType).toBe(true);
 
@@ -385,16 +385,17 @@ describe("Feature: job-detail-inline-panel, Property 2: Detail panel content com
         expect(descContent).not.toBeNull();
 
         // Before the breakdown answers, the panel shows the card's band only: the card's
-        // number may hide a displayed interval (D-54), so no ring and no number yet.
+        // number may hide a displayed interval (D-54), so no meter and no number yet.
         const headline = container.querySelector(".fit-headline");
         expect(headline).not.toBeNull();
         expect(headline!.textContent).toBe(job.match_band);
-        expect(container.querySelector(".match-circle-large")).toBeNull();
+        expect(container.querySelector(".match-number-large")).toBeNull();
+        expect(container.querySelector(".jd-meter")).toBeNull();
 
-        // Applicant count should be present
-        const metaRow = container.querySelector(".job-detail-meta-row");
-        expect(metaRow).not.toBeNull();
-        expect(metaRow!.textContent).toContain("applicants");
+        // Applicant count should be present in the meta line
+        const applicants = container.querySelector(".jd-meta .job-detail-applicants");
+        expect(applicants).not.toBeNull();
+        expect(applicants!.textContent).toContain("applicants");
 
         cleanup();
       }),

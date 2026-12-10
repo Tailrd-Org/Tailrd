@@ -170,7 +170,8 @@ describe("JobDetailView: the engine's result", () => {
     );
     expect(await screen.findByText(REAL.SCORED_LOW_CONFIDENCE.notes[0])).toBeTruthy();
     expect(screen.getAllByText("Limited match").length).toBeGreaterThan(0);
-    expect(container.querySelector(".match-circle-large")).toBeNull();
+    expect(container.querySelector(".match-number-large")).toBeNull();
+    expect(container.querySelector(".jd-meter")).toBeNull();
     expect(container.querySelector(".fit-impact")).toBeNull();
   });
 
@@ -255,6 +256,90 @@ describe("JobDetailView: the engine's result", () => {
         match_score: 64,
       }),
     );
+  });
+});
+
+describe("JobDetailView: the fit column's drawing", () => {
+  beforeEach(() => {
+    apiPost.mockReset();
+    apiGet.mockReset();
+    apiGet.mockResolvedValue({ data: [] });
+    resetLiveChecks();
+  });
+
+  it("SCORED draws the number on a 0-100 meter beside the band", async () => {
+    mockApi(SCORED);
+    const { container } = renderWithProviders(<JobDetailView job={job} />);
+    await screen.findByText("Fit score 64 · Partial match");
+    const fill = container.querySelector(".jd-meter-fill") as HTMLElement;
+    expect(fill.style.left).toBe("0%");
+    expect(fill.style.width).toBe("64%");
+    expect(container.querySelector(".jd-band")?.textContent).toBe("Partial match");
+    // The drawing repeats the headline for the eye; assistive tech reads the headline once.
+    expect(container.querySelector(".jd-score")?.getAttribute("aria-hidden")).toBe("true");
+    expect(container.querySelector(".jd-meter")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("a displayed interval draws the range, not a bar from zero", async () => {
+    mockApi(SCORED_RANGE);
+    const { container } = renderWithProviders(<JobDetailView job={job} />);
+    await screen.findByText("Fit score 60–68 · Partial match");
+    const fill = container.querySelector(".jd-meter-fill") as HTMLElement;
+    expect(fill.style.left).toBe("60%");
+    expect(fill.style.width).toBe("8%");
+  });
+
+  it("no band pill or meter before the breakdown, or for a result without a number", async () => {
+    mockApi(REAL.SCORED_LOW_CONFIDENCE);
+    const { container } = renderWithProviders(
+      <JobDetailView job={{ ...job, match_score: 0, match_band: "Limited match", match_outcome: "SCORED_LOW_CONFIDENCE" }} />,
+    );
+    expect(container.querySelector(".jd-band")).toBeNull();
+    await screen.findByText(REAL.SCORED_LOW_CONFIDENCE.notes[0]);
+    expect(container.querySelector(".jd-band")).toBeNull();
+    expect(container.querySelector(".jd-meter")).toBeNull();
+  });
+
+  it("to improve: the skill in bold and the score it would reach in its own chip", async () => {
+    mockApi({
+      ...SCORED,
+      to_improve: [
+        "Adding demonstrated Writing experience would move this to roughly 78",
+        "Adding Python, SQL and Docker would move this to roughly 86 (Strong match)",
+        "Something the engine may say one day",
+      ],
+    });
+    const { container } = renderWithProviders(<JobDetailView job={job} />);
+    await screen.findByText("Fit score 64 · Partial match");
+    const items = Array.from(container.querySelectorAll(".jd-improve"));
+    expect(items).toHaveLength(3);
+    expect(items[0].querySelector(".jd-improve-text")?.textContent).toBe(
+      "Adding demonstrated Writing experience would move this to roughly",
+    );
+    expect(items.map((el) => el.querySelector("strong")?.textContent ?? null)).toEqual([
+      "Writing",
+      "Python, SQL and Docker",
+      null,
+    ]);
+    expect(items.map((el) => el.querySelector(".jd-improve-number")?.textContent ?? null)).toEqual(["78", "86", null]);
+    expect(items[1].querySelector(".jd-improve-band")?.textContent).toBe("Strong match");
+    // A sentence in another shape is shown as written.
+    expect(items[2].textContent).toBe("Something the engine may say one day");
+  });
+
+  it("the k of n required skills line draws n segments, k of them on", async () => {
+    mockApi({
+      ...SCORED,
+      gaps: [...SCORED.gaps, { label: "1 of 3 required skills", impact: "-0.10", note: "", code: "REQUIRED_SKILLS" }],
+    });
+    const { container } = renderWithProviders(<JobDetailView job={job} />);
+    await screen.findByText("Fit score 64 · Partial match");
+    const strengths = container.querySelector(".jd-fit-strengths") as HTMLElement;
+    const gaps = container.querySelector(".jd-fit-gaps") as HTMLElement;
+    expect(strengths.querySelectorAll(".jd-segment")).toHaveLength(2);
+    expect(strengths.querySelectorAll(".jd-segment.is-on")).toHaveLength(2);
+    expect(gaps.querySelectorAll(".jd-segment")).toHaveLength(3);
+    expect(gaps.querySelectorAll(".jd-segment.is-on")).toHaveLength(1);
   });
 });
 
