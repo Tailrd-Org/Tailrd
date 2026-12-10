@@ -1,6 +1,7 @@
 /* Job detail page, after the Claude Design canvas "Job detail redesign" (2026-12-07):
    a white header (back and close, logo, meta line, title, pills, actions, key facts),
-   then the posting's sections as cards beside the fit column.
+   then the posting in one Overview card, as it read before the redesign (2026-12-09),
+   beside the fit column.
 
    Everything is scoped under .job-detail-view. index.css loads after component CSS,
    so an unscoped rule here would lose to a same-named one there. */
@@ -17,7 +18,6 @@
   --jd-surface-soft: #fbfbfd;
   --jd-accent: var(--accent, #533afd);
   --jd-accent-deep: var(--accent-hover, #4434d4);
-  --jd-check: #4338ca;
 
   position: relative;
   min-height: 100%;
@@ -374,19 +374,13 @@
   padding: 28px 32px;
 }
 
-.job-detail-view .jd-section-rows {
-  gap: 8px;
-  padding-bottom: 12px;
-}
-
 .job-detail-view .jd-section-head {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.job-detail-view .jd-section-icon,
-.job-detail-view .jd-row-icon {
+.job-detail-view .jd-section-icon {
   flex: none;
   width: 32px;
   height: 32px;
@@ -405,153 +399,116 @@
   overflow-wrap: anywhere;
 }
 
-.job-detail-view .jd-prose {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
+/* The posting as it read before the redesign (spec 2026-12-09): each section a heading
+   with its icon over plain bullets, in the old sizes and colours. */
 
-.job-detail-view .jd-prose p,
-.job-detail-view .description-content {
-  margin: 0;
-  max-width: 68ch;
-  font-size: 16px;
-  line-height: 1.65;
-  color: var(--jd-ink-2);
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-}
-
-.job-detail-view .description-content {
-  white-space: pre-wrap;
-}
-
-.job-detail-view .jd-checklist {
-  margin: 0;
+.job-detail-view .structured-description {
   padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 
-.job-detail-view .jd-checklist li {
+.job-detail-view .desc-section {
+  margin-bottom: 1.5rem;
+}
+
+.job-detail-view .desc-section:last-child {
+  margin-bottom: 0;
+}
+
+.job-detail-view .desc-section-title {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--jd-ink-2);
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+  font-weight: 400;
+  letter-spacing: -0.2px;
+  color: var(--stripe-ink);
   overflow-wrap: anywhere;
 }
 
-.job-detail-view .jd-check {
-  flex: none;
-  margin-top: 3px;
-  color: var(--jd-check);
+.job-detail-view .desc-section-title svg {
+  flex-shrink: 0;
 }
 
-.job-detail-view .jd-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin: 9px 6px 0;
-  border-radius: 50%;
-  background: var(--jd-accent);
-}
-
-.job-detail-view .jd-rows {
-  display: flex;
-  flex-direction: column;
-}
-
-.job-detail-view .jd-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 32px;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--jd-line-soft);
-}
-
-.job-detail-view .jd-row:last-child {
-  border-bottom: 0;
-}
-
-.job-detail-view .jd-row-plain > * {
-  flex: 1 1 100%;
-}
-
-.job-detail-view .jd-row-head {
-  flex: 1 1 240px;
-  min-width: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.job-detail-view .jd-row-title {
+.job-detail-view .desc-section-list {
+  list-style: disc;
   margin: 0;
-  padding-top: 5px;
-  font-size: 15px;
+  padding-left: 1.5rem;
+}
+
+.job-detail-view .desc-section-list li {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
   line-height: 1.5;
+  color: #374151;
+  overflow-wrap: anywhere;
+}
+
+.job-detail-view .desc-subsection {
+  margin-top: 0.75rem;
+  margin-left: 0.5rem;
+}
+
+.job-detail-view .desc-subsection-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
   font-weight: 600;
-  color: var(--jd-ink);
-  overflow-wrap: anywhere;
+  color: #374151;
 }
 
-.job-detail-view .jd-row-body {
-  flex: 3 1 340px;
-  min-width: 0;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--jd-ink-2);
-  overflow-wrap: anywhere;
-}
-
-.job-detail-view .jd-row-body > p {
+.job-detail-view .description-content {
   margin: 0;
-  text-wrap: pretty;
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-/* Waiting for, or missing, the posting text */
+/* Waiting for, or missing, the posting text: inside the Overview card, as before */
 
 .job-detail-view .description-loading {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 40px 32px;
-  font-size: 15px;
-  color: var(--jd-ink-3);
+  gap: 0.75rem;
+  padding: 2rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
 }
 
 .job-detail-view .description-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 40px 32px;
+  padding: 2.5rem 2rem;
+  background: var(--bg-page);
+  border: 1px dashed var(--border);
+  border-radius: 12px;
   text-align: center;
 }
 
 .job-detail-view .description-empty-icon {
-  margin-bottom: 4px;
+  margin-bottom: 0.75rem;
 }
 
 .job-detail-view .description-empty-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--jd-ink);
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 .job-detail-view .description-empty-subtitle {
-  margin: 0 0 8px;
-  max-width: 44ch;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--jd-ink-3);
+  max-width: 320px;
+  margin: 0 auto;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.job-detail-view .description-empty .jd-btn {
+  margin-top: 12px;
 }
 
 /* ===== Fit column ===== */
@@ -1049,10 +1006,6 @@
 
   .job-detail-view .jd-section {
     padding: 22px 20px;
-  }
-
-  .job-detail-view .jd-section-rows {
-    padding-bottom: 6px;
   }
 
   .job-detail-view .jd-fit,
